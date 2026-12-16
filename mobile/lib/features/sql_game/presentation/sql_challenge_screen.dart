@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sqlquest/core/theme/app_colors.dart';
+import 'package:sqlquest/core/theme/app_typography.dart';
 import 'package:sqlquest/core/theme/design_tokens.dart';
 import 'package:sqlquest/shared/models/app_models.dart';
 import 'package:sqlquest/shared/models/app_state_provider.dart';
@@ -21,8 +23,7 @@ import 'widgets/solution_card.dart';
 
 /// Bagian 14 (Layar Game / Challenge Mode Blok & Mode Editor Teks), Bagian 19, 31, 36, & AC-06..AC-09.
 ///
-/// Layar ini hanya menyusun widget; logika sesi (timer, slot blok, run/submit)
-/// ada di [SqlChallengeController], dan akses data lewat use case.
+/// Menggabungkan arsitektur [SqlChallengeController] dengan tampilan Quest dari test-mobile3.
 class SqlChallengeScreen extends ConsumerWidget {
   const SqlChallengeScreen({super.key, required this.challengeId});
 
@@ -46,7 +47,6 @@ class _ChallengeView extends ConsumerStatefulWidget {
 }
 
 class _ChallengeViewState extends ConsumerState<_ChallengeView> {
-  /// Lebar minimum untuk tata letak dua kolom (Bagian 34).
   static const double _twoColumnBreakpoint = 768;
 
   final SqlHighlightingController _textController = SqlHighlightingController();
@@ -74,14 +74,104 @@ class _ChallengeViewState extends ConsumerState<_ChallengeView> {
     final submission = _controller.submit(_textController.text);
     if (submission == null || !submission.execution.isCorrect) return;
 
-    final message = submission.xpAwarded > 0
-        ? 'Correct! +${submission.xpAwarded} XP ditambahkan!'
-        : 'Correct! Query kamu menghasilkan hasil yang benar.';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: DesignTokens.successLight,
-        content: Text(message),
-      ),
+    _showSuccessModal(
+      context,
+      title: _challenge.title,
+      xpAwarded: submission.xpAwarded,
+    );
+  }
+
+  void _showSuccessModal(
+    BuildContext context, {
+    required String title,
+    required int xpAwarded,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? DesignTokens.surfaceDark
+              : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          contentPadding: const EdgeInsets.all(24),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 70,
+                height: 70,
+                decoration: const BoxDecoration(
+                  color: AppColors.emerald50,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: const Text('🎉', style: TextStyle(fontSize: 36)),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Misi Selesai!',
+                style: AppTypography.headingLg,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Query untuk "$title" berhasil dieksekusi dengan sempurna!',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySm,
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.amber50,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.amber200),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('⭐', style: TextStyle(fontSize: 16)),
+                    const SizedBox(width: 6),
+                    Text(
+                      xpAwarded > 0
+                          ? '+$xpAwarded XP Didapatkan!'
+                          : 'Query Benar!',
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.amber600,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.emerald500,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: const Text(
+                    'Lihat Penjelasan & Lanjut 🚀',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -93,6 +183,7 @@ class _ChallengeViewState extends ConsumerState<_ChallengeView> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final session = ref.watch(sqlChallengeControllerProvider(_challenge.id));
     final soundEnabled = ref.watch(
       appStateProvider.select((s) => s.soundEnabled),
@@ -104,6 +195,7 @@ class _ChallengeViewState extends ConsumerState<_ChallengeView> {
     );
 
     return Scaffold(
+      backgroundColor: isDark ? DesignTokens.bgDark : AppColors.questBackground,
       body: SafeArea(
         child: Column(
           children: [
@@ -128,14 +220,16 @@ class _ChallengeViewState extends ConsumerState<_ChallengeView> {
                       children: [
                         Expanded(
                           child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(16),
+                            physics: const BouncingScrollPhysics(),
+                            padding: const EdgeInsets.all(18),
                             child: mission,
                           ),
                         ),
                         const VerticalDivider(width: 1),
                         Expanded(
                           child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(16),
+                            physics: const BouncingScrollPhysics(),
+                            padding: const EdgeInsets.all(18),
                             child: workspace,
                           ),
                         ),
@@ -144,8 +238,9 @@ class _ChallengeViewState extends ConsumerState<_ChallengeView> {
                   }
 
                   return ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-                    children: [mission, const SizedBox(height: 14), workspace],
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+                    children: [mission, const SizedBox(height: 12), workspace],
                   );
                 },
               ),
@@ -166,7 +261,7 @@ class _ChallengeViewState extends ConsumerState<_ChallengeView> {
           isOffline: isOffline,
           onSubmit: _handleSubmit,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         HintsCard(
           challenge: _challenge,
           penaltyXp: ChallengeXpPolicy.hintPenalty(_challenge),
