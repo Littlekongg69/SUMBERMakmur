@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:sqlquest/core/theme/app_colors.dart';
+import 'package:sqlquest/core/theme/app_typography.dart';
 import 'package:sqlquest/core/theme/design_tokens.dart';
 import 'package:sqlquest/shared/models/app_models.dart';
 import 'package:sqlquest/shared/widgets/sqlquest_widgets.dart';
 
-/// Kartu petunjuk soal dengan label biaya XP (AC-09).
+/// Kartu petunjuk soal bergaya test-mobile3 dengan label biaya XP (AC-09).
 class HintsCard extends StatelessWidget {
   const HintsCard({
     super.key,
@@ -18,11 +20,14 @@ class HintsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final opened = challenge.hintsOpened;
     final total = challenge.hints.length;
 
     return AppCard(
       padding: const EdgeInsets.all(14),
+      borderRadius: 18,
+      borderColor: isDark ? DesignTokens.borderDark : AppColors.slate200,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -31,17 +36,15 @@ class HintsCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(
-                    Icons.lightbulb_outline_rounded,
-                    size: 18,
-                    color: DesignTokens.xpRewardLight,
-                  ),
-                  const SizedBox(width: 6),
+                  const Text('💡', style: TextStyle(fontSize: 15)),
+                  const SizedBox(width: 8),
                   Text(
                     'Petunjuk Soal ($opened/$total)',
-                    style: const TextStyle(
-                      fontSize: 14,
+                    style: AppTypography.bodySm.copyWith(
                       fontWeight: FontWeight.w700,
+                      color: isDark
+                          ? DesignTokens.textPrimaryDark
+                          : AppColors.slate700,
                     ),
                   ),
                 ],
@@ -49,46 +52,52 @@ class HintsCard extends StatelessWidget {
               if (opened < total)
                 TextButton.icon(
                   onPressed: onUnlockNext,
-                  icon: const Icon(Icons.lock_open_rounded, size: 16),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.amber600,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                  ),
+                  icon: const Icon(Icons.lock_open_rounded, size: 15),
                   label: Text(
-                    'Tampilkan Petunjuk (-$penaltyXp XP)',
-                    style: const TextStyle(fontSize: 12),
+                    'Buka (-$penaltyXp XP)',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.amber600,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
             ],
           ),
           for (var i = 0; i < opened; i++)
-            Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 8 : 0, bottom: 6),
-              child: _HintLine(index: i + 1, text: challenge.hints[i]),
+            Container(
+              width: double.infinity,
+              margin: EdgeInsets.only(top: i == 0 ? 10 : 6),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.brand500.withValues(alpha: 0.14)
+                    : AppColors.brand50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark
+                      ? AppColors.brand500.withValues(alpha: 0.35)
+                      : AppColors.brand200,
+                ),
+              ),
+              child: Text(
+                'Hint ${i + 1}: ${challenge.hints[i]}',
+                style: AppTypography.bodySm.copyWith(
+                  color: isDark
+                      ? DesignTokens.textPrimaryDark
+                      : AppColors.brand600,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
         ],
       ),
-    );
-  }
-}
-
-class _HintLine extends StatelessWidget {
-  const _HintLine({required this.index, required this.text});
-
-  final int index;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Hint $index: ',
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: DesignTokens.xpRewardLight,
-          ),
-        ),
-        Expanded(child: Text(text, style: const TextStyle(fontSize: 12.5))),
-      ],
     );
   }
 }
