@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,8 @@ import '../../../core/theme/design_tokens.dart';
 import '../../../shared/models/app_models.dart';
 import '../../../shared/models/app_state_provider.dart';
 import '../../../shared/widgets/sqlquest_widgets.dart';
+import '../../certificate/domain/certificate_model.dart';
+import '../../godot_battle/presentation/godot_battle_provider.dart';
 
 /// Layar Profil dengan desain UI test-mobile3 & urutan badge terbuka lebih dulu.
 class ProfileScreen extends ConsumerWidget {
@@ -34,16 +37,22 @@ class ProfileScreen extends ConsumerWidget {
                   CircleAvatar(
                     radius: 28,
                     backgroundColor: Colors.white.withValues(alpha: 0.2),
-                    child: Text(
-                      user.fullName.isNotEmpty
-                          ? user.fullName[0].toUpperCase()
-                          : 'U',
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
+                    backgroundImage:
+                        (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
+                            ? FileImage(File(user.avatarUrl!))
+                            : null,
+                    child: (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
+                        ? null
+                        : Text(
+                            user.fullName.isNotEmpty
+                                ? user.fullName[0].toUpperCase()
+                                : 'U',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -95,6 +104,13 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(appStateProvider);
+    final battleHub = ref.watch(godotBattleHubProvider);
+    final certificates = buildCertificates(
+      modules: state.allModules,
+      battleHub: battleHub,
+    );
+    final unlockedCertificatesCount =
+        certificates.where((c) => c.isUnlocked).length;
     final user = state.user;
     final strings = state.strings;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -191,16 +207,34 @@ class ProfileScreen extends ConsumerWidget {
                                 color: const Color(0xFF0C162C),
                                 borderRadius: BorderRadius.circular(18),
                               ),
+                              clipBehavior: Clip.antiAlias,
                               alignment: Alignment.center,
-                              child: Text(
-                                user.fullName.isNotEmpty
-                                    ? user.fullName[0].toUpperCase()
-                                    : 'U',
-                                style: AppTypography.largeTitle.copyWith(
-                                  color: Colors.white,
-                                  fontSize: 26,
-                                ),
-                              ),
+                              child: (user.avatarUrl != null &&
+                                      user.avatarUrl!.isNotEmpty)
+                                  ? Image.file(
+                                      File(user.avatarUrl!),
+                                      width: 68,
+                                      height: 68,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Text(
+                                        user.fullName.isNotEmpty
+                                            ? user.fullName[0].toUpperCase()
+                                            : 'U',
+                                        style: AppTypography.largeTitle.copyWith(
+                                          color: Colors.white,
+                                          fontSize: 26,
+                                        ),
+                                      ),
+                                    )
+                                  : Text(
+                                      user.fullName.isNotEmpty
+                                          ? user.fullName[0].toUpperCase()
+                                          : 'U',
+                                      style: AppTypography.largeTitle.copyWith(
+                                        color: Colors.white,
+                                        fontSize: 26,
+                                      ),
+                                    ),
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -520,6 +554,28 @@ class ProfileScreen extends ConsumerWidget {
                   child: Column(
                     children: [
                       SettingsListTile(
+                        icon: Icons.workspace_premium_rounded,
+                        iconBgColor: isDark
+                            ? const Color(0xFFD5A631).withValues(alpha: 0.22)
+                            : const Color(0xFFFBF3DC),
+                        iconColor: const Color(0xFFB7841E),
+                        title: 'Sertifikat Saya',
+                        subtitle:
+                            'Selesaikan modul & game level · nama otomatis dari profil',
+                        trailing: _buildTrailingText(
+                          '$unlockedCertificatesCount/${certificates.length}',
+                          const Color(0xFFB7841E),
+                        ),
+                        onTap: () => context.push('/certificates'),
+                      ),
+                      Divider(
+                        height: 1,
+                        indent: 56,
+                        color: isDark
+                            ? DesignTokens.borderDark
+                            : AppColors.slate100,
+                      ),
+                      SettingsListTile(
                         icon: Icons.bar_chart_rounded,
                         iconBgColor: isDark
                             ? AppColors.brand500.withValues(alpha: 0.2)
@@ -533,6 +589,23 @@ class ProfileScreen extends ConsumerWidget {
                           AppColors.brand600,
                         ),
                         onTap: () => context.push('/leaderboard'),
+                      ),
+                      Divider(
+                        height: 1,
+                        indent: 56,
+                        color: isDark
+                            ? DesignTokens.borderDark
+                            : AppColors.slate100,
+                      ),
+                      SettingsListTile(
+                        icon: Icons.login_rounded,
+                        iconBgColor: isDark
+                            ? AppColors.brand500.withValues(alpha: 0.2)
+                            : AppColors.brand50,
+                        iconColor: AppColors.brand600,
+                        title: 'Masuk / Ganti Akun',
+                        subtitle: 'Login dengan akun PostgreSQL atau daftar baru',
+                        onTap: () => context.push('/login'),
                       ),
                       Divider(
                         height: 1,

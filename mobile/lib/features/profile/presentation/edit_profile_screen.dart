@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../shared/models/app_state_provider.dart';
 import '../../../shared/widgets/sqlquest_widgets.dart';
@@ -18,6 +20,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _usernameCtrl;
   final _usernameFocus = FocusNode();
+  final _picker = ImagePicker();
+  String? _avatarPath;
   String? _errorMsg;
 
   @override
@@ -26,6 +30,92 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final user = ref.read(appStateProvider).user;
     _nameCtrl = TextEditingController(text: user.fullName);
     _usernameCtrl = TextEditingController(text: user.username);
+    _avatarPath = user.avatarUrl;
+  }
+
+  Future<void> _pickAvatar(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+        preferredCameraDevice: CameraDevice.front,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _avatarPath = picked.path;
+        _errorMsg = null;
+      });
+      await ref.read(appStateProvider.notifier).updateAvatarPhoto(picked.path);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMsg = source == ImageSource.camera
+            ? 'Gagal membuka kamera. Pastikan izin kamera sudah diaktifkan.'
+            : 'Gagal memilih foto dari galeri.';
+      });
+    }
+  }
+
+  void _showPhotoPickerSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Ganti Foto Profil',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_rounded),
+                title: const Text('Ambil Foto dari Kamera'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickAvatar(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded),
+                title: const Text('Pilih dari Galeri'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickAvatar(ImageSource.gallery);
+                },
+              ),
+              if (_avatarPath != null && _avatarPath!.isNotEmpty)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: DesignTokens.errorLight,
+                  ),
+                  title: const Text(
+                    'Hapus Foto Profil',
+                    style: TextStyle(color: DesignTokens.errorLight),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    setState(() => _avatarPath = null);
+                    await ref
+                        .read(appStateProvider.notifier)
+                        .updateAvatarPhoto(null);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -75,31 +165,78 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Preview avatar mengikuti inisial nama
+                    // Preview avatar (foto kamera/galeri atau inisial nama)
                     Center(
-                      child: Container(
-                        width: 88,
-                        height: 88,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          gradient: DesignTokens.heroCardGradient,
-                          borderRadius: BorderRadius.circular(28),
-                        ),
-                        child: Text(
-                          initial,
-                          style: const TextStyle(
-                            fontSize: 36,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
+                      child: GestureDetector(
+                        onTap: _showPhotoPickerSheet,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 96,
+                              height: 96,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                gradient: DesignTokens.heroCardGradient,
+                                borderRadius: BorderRadius.circular(28),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: (_avatarPath != null &&
+                                      _avatarPath!.isNotEmpty)
+                                  ? Image.file(
+                                      File(_avatarPath!),
+                                      width: 96,
+                                      height: 96,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Text(
+                                        initial,
+                                        style: const TextStyle(
+                                          fontSize: 36,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    )
+                                  : Text(
+                                      initial,
+                                      style: const TextStyle(
+                                        fontSize: 36,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                            ),
+                            Positioned(
+                              right: -4,
+                              bottom: -4,
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: DesignTokens.primaryLight,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2.5,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.photo_camera_rounded,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    const Center(
-                      child: Text(
-                        'Avatar dibuat otomatis dari inisial namamu',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: _showPhotoPickerSheet,
+                        icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                        label: const Text('Ganti Foto Profil'),
                       ),
                     ),
                     const SizedBox(height: 22),

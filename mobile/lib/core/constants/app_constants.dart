@@ -1,12 +1,76 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+
 class AppConstants {
   AppConstants._();
 
   static const String appName = 'SQLQuest';
   static const String appVersion = '1.0.0+1';
-  static const String apiBaseUrl = String.fromEnvironment(
+  static const int defaultBackendUserId = 11;
+
+  static const String _envApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api.sqlquest.dev/api/v1',
+    defaultValue: '',
   );
+
+  static const String _envWebAssetsBaseUrl = String.fromEnvironment(
+    'WEB_ASSETS_BASE_URL',
+    defaultValue: '',
+  );
+
+  static String? _resolvedApiBaseUrl;
+  static String? _resolvedWebAssetsBaseUrl;
+
+  /// Kandidat host Next.js Backend Docker (port 3005):
+  /// 1. Override `--dart-define=API_BASE_URL=...`
+  /// 2. `127.0.0.1` (USB `adb reverse`, Desktop, Web, iOS Simulator)
+  /// 3. IP Wi-Fi host lokal (`192.10.10.13`)
+  /// 4. `10.0.2.2` (Android Emulator)
+  static List<String> get apiBaseUrlCandidates {
+    final list = <String>[];
+    if (_envApiBaseUrl.isNotEmpty) list.add(_envApiBaseUrl);
+    list.add('http://127.0.0.1:3005/api');
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      list.add('http://192.168.1.3:3005/api');
+      list.add('http://10.78.188.180:3005/api');
+      list.add('http://100.114.225.103:3005/api');
+      list.add('http://192.10.10.13:3005/api');
+      list.add('http://192.10.10.110:3005/api');
+      list.add('http://172.20.10.5:3005/api');
+      list.add('http://10.0.2.2:3005/api');
+    }
+    return list;
+  }
+
+  static void setResolvedApiBaseUrl(String apiUrl) {
+    _resolvedApiBaseUrl = apiUrl;
+    if (_envWebAssetsBaseUrl.isNotEmpty) {
+      _resolvedWebAssetsBaseUrl = _envWebAssetsBaseUrl;
+      return;
+    }
+    final uri = Uri.tryParse(apiUrl);
+    if (uri != null && uri.host.isNotEmpty) {
+      _resolvedWebAssetsBaseUrl = '${uri.scheme}://${uri.host}:5174';
+    }
+  }
+
+  /// URL aktif Next.js Backend Docker (port 3005).
+  static String get apiBaseUrl {
+    if (_resolvedApiBaseUrl != null) return _resolvedApiBaseUrl!;
+    if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
+    return 'http://127.0.0.1:3005/api';
+  }
+
+  /// URL aktif Nginx Web Docker (port 5174) untuk aset background/sprite Godot.
+  static String get webAssetsBaseUrl {
+    if (_resolvedWebAssetsBaseUrl != null) return _resolvedWebAssetsBaseUrl!;
+    if (_envWebAssetsBaseUrl.isNotEmpty) return _envWebAssetsBaseUrl;
+    final uri = Uri.tryParse(apiBaseUrl);
+    if (uri != null && uri.host.isNotEmpty) {
+      return '${uri.scheme}://${uri.host}:5174';
+    }
+    return 'http://127.0.0.1:5174';
+  }
 
   static const int maxDailyChallengeQuizXp = 1000;
   static const int maxQueryLength = 5000;

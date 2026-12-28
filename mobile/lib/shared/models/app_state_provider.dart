@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/network/bytebase_api_service.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/network/secure_token_storage.dart';
 import '../../core/utils/sql_sandbox_engine.dart';
@@ -11,6 +13,10 @@ import 'seed_data.dart';
 class AppState {
   final bool isInitialized;
   final bool isAuthenticated;
+  final int backendUserId;
+  final bool isBackendConnected;
+  final int? remoteAccuracyPercent;
+  final List<LeaderboardEntryModel> remoteLeaderboard;
   final UserProfileModel user;
   final List<LearningPathModel> paths;
   final List<SqlChallengeModel> challenges;
@@ -30,7 +36,11 @@ class AppState {
 
   const AppState({
     this.isInitialized = false,
-    this.isAuthenticated = true,
+    this.isAuthenticated = false,
+    this.backendUserId = AppConstants.defaultBackendUserId,
+    this.isBackendConnected = false,
+    this.remoteAccuracyPercent,
+    this.remoteLeaderboard = const [],
     required this.user,
     required this.paths,
     required this.challenges,
@@ -95,8 +105,20 @@ class AppState {
   int get totalCompletedModules =>
       paths.fold(0, (sum, p) => sum + p.completedModules);
 
+  int get totalModulesCount =>
+      paths.fold(0, (sum, p) => sum + p.modules.length);
+
+  List<ModuleModel> get allModules {
+    final list = paths.expand((p) => p.modules).toList();
+    list.sort((a, b) => a.position.compareTo(b.position));
+    return list;
+  }
+
   int get totalCompletedLessons =>
       paths.fold(0, (sum, p) => sum + p.completedLessons);
+
+  int get totalLessonsCount =>
+      paths.fold(0, (sum, p) => sum + p.totalLessons);
 
   int get totalCompletedChallenges =>
       challenges.where((c) => c.isCompleted).length;
@@ -107,7 +129,7 @@ class AppState {
   int get unlockedBadgesCount =>
       achievements.where((a) => a.isUnlocked).length;
 
-  int get accuracyPercent => 88;
+  int get accuracyPercent => remoteAccuracyPercent ?? 88;
 
   bool isPathLocked(LearningPathModel path) {
     if (path.unlockedByOnboarding) return false;
@@ -122,6 +144,10 @@ class AppState {
   AppState copyWith({
     bool? isInitialized,
     bool? isAuthenticated,
+    int? backendUserId,
+    bool? isBackendConnected,
+    int? remoteAccuracyPercent,
+    List<LeaderboardEntryModel>? remoteLeaderboard,
     UserProfileModel? user,
     List<LearningPathModel>? paths,
     List<SqlChallengeModel>? challenges,
@@ -143,6 +169,11 @@ class AppState {
     return AppState(
       isInitialized: isInitialized ?? this.isInitialized,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
+      backendUserId: backendUserId ?? this.backendUserId,
+      isBackendConnected: isBackendConnected ?? this.isBackendConnected,
+      remoteAccuracyPercent:
+          remoteAccuracyPercent ?? this.remoteAccuracyPercent,
+      remoteLeaderboard: remoteLeaderboard ?? this.remoteLeaderboard,
       user: user ?? this.user,
       paths: paths ?? this.paths,
       challenges: challenges ?? this.challenges,
@@ -173,11 +204,305 @@ final dioClientProvider = Provider<DioClient>((ref) {
   return DioClient(tokenStorage: ref.watch(secureTokenStorageProvider));
 });
 
+final byteBaseApiServiceProvider = Provider<ByteBaseApiService>((ref) {
+  return ByteBaseApiService(ref.watch(dioClientProvider));
+});
+
+class SavedAuthSession {
+  final int backendUserId;
+  final String fullName;
+  final String username;
+  final String email;
+  final String? avatarUrl;
+  final int totalXp;
+  final int currentStreak;
+  final int longestStreak;
+  final List<bool> weekActiveDays;
+  final DateTime? lastActivityDate;
+  final int rankGlobal;
+  final bool emailVerified;
+  final bool hasCompletedOnboarding;
+
+  const SavedAuthSession({
+    required this.backendUserId,
+    required this.fullName,
+    required this.username,
+    required this.email,
+    this.avatarUrl,
+    required this.totalXp,
+    required this.currentStreak,
+    required this.longestStreak,
+    this.weekActiveDays = const [false, false, false, false, false, false, false],
+    this.lastActivityDate,
+    required this.rankGlobal,
+    required this.emailVerified,
+    required this.hasCompletedOnboarding,
+  });
+}
+
+final savedAuthSessionProvider = Provider<SavedAuthSession?>((ref) => null);
+
 final appStateProvider = NotifierProvider<AppStateNotifier, AppState>(
   AppStateNotifier.new,
 );
 
 class AppStateNotifier extends Notifier<AppState> {
+  static const _kAuthIsAuthenticated = 'auth_is_authenticated';
+  static const _kAuthBackendUserId = 'auth_backend_user_id';
+  static const _kAuthFullName = 'auth_user_full_name';
+  static const _kAuthUsername = 'auth_user_username';
+  static const _kAuthEmail = 'auth_user_email';
+  static const _kAuthTotalXp = 'auth_user_total_xp';
+  static const _kAuthCurrentStreak = 'auth_user_current_streak';
+  static const _kAuthLongestStreak = 'auth_user_longest_streak';
+  static const _kAuthWeekActiveDays = 'auth_user_week_active_days';
+  static const _kAuthLastActivityDate = 'auth_user_last_activity_date';
+  static const _kAuthRankGlobal = 'auth_user_rank_global';
+  static const _kAuthEmailVerified = 'auth_user_email_verified';
+  static const _kAuthOnboarding = 'auth_user_onboarding';
+
+  static String _avatarStorageKey(int userId) => 'auth_user_avatar_$userId';
+
+  UserProfileModel get currentUser => state.user;
+
+  static Future<SavedAuthSession?> loadPersistedSession(
+    SharedPreferences prefs,
+  ) async {
+    final isAuth = prefs.getBool(_kAuthIsAuthenticated) ?? false;
+    if (!isAuth) return null;
+    final uid = prefs.getInt(_kAuthBackendUserId) ?? AppConstants.defaultBackendUserId;
+    final email = prefs.getString(_kAuthEmail) ?? '';
+    final username = prefs.getString(_kAuthUsername) ?? '';
+    final fullName = prefs.getString(_kAuthFullName) ?? '';
+    final avatarPath = prefs.getString(_avatarStorageKey(uid));
+    final rawWeek = prefs.getStringList(_kAuthWeekActiveDays);
+    final parsedWeek = (rawWeek != null && rawWeek.length == 7)
+        ? rawWeek.map((v) => v == '1' || v == 'true').toList()
+        : const <bool>[false, false, false, false, false, false, false];
+    final rawLastDate = prefs.getString(_kAuthLastActivityDate);
+    return SavedAuthSession(
+      backendUserId: uid,
+      fullName: fullName.isNotEmpty
+          ? fullName
+          : _fallbackNameFromIdentifier(username.isNotEmpty ? username : email),
+      username: username,
+      email: email,
+      avatarUrl: (avatarPath != null && avatarPath.isNotEmpty) ? avatarPath : null,
+      totalXp: prefs.getInt(_kAuthTotalXp) ?? 0,
+      currentStreak: prefs.getInt(_kAuthCurrentStreak) ?? 0,
+      longestStreak: prefs.getInt(_kAuthLongestStreak) ?? 0,
+      weekActiveDays: parsedWeek,
+      lastActivityDate: rawLastDate != null ? DateTime.tryParse(rawLastDate) : null,
+      rankGlobal: prefs.getInt(_kAuthRankGlobal) ?? 0,
+      emailVerified: prefs.getBool(_kAuthEmailVerified) ?? true,
+      hasCompletedOnboarding: prefs.getBool(_kAuthOnboarding) ?? true,
+    );
+  }
+
+  static int _lessonStatusRank(String? status) {
+    switch (status) {
+      case 'completed':
+        return 3;
+      case 'in_progress':
+        return 2;
+      case 'available':
+        return 1;
+      case 'locked':
+      default:
+        return 0;
+    }
+  }
+
+  static String _mergeLessonStatus(String localStatus, String? remoteStatus) {
+    if (remoteStatus == null || remoteStatus.isEmpty) return localStatus;
+    return _lessonStatusRank(remoteStatus) >= _lessonStatusRank(localStatus)
+        ? remoteStatus
+        : localStatus;
+  }
+
+  static String _pickNonEmpty(List<String?> candidates, String fallback) {
+    for (final c in candidates) {
+      final trimmed = c?.trim() ?? '';
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return fallback;
+  }
+
+  static String _fallbackNameFromIdentifier(String identifier) {
+    final clean = identifier.trim().replaceFirst('@', '');
+    if (clean.isEmpty) return 'Pengguna';
+    final base = clean.contains('@') ? clean.split('@').first : clean;
+    final normalized = base.replaceAll(RegExp(r'[._-]+'), ' ').trim();
+    if (normalized.isEmpty) return 'Pengguna';
+    return normalized
+        .split(RegExp(r'\s+'))
+        .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
+  }
+
+  Future<void> _persistAuthSession({
+    required int backendUserId,
+    required UserProfileModel user,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kAuthIsAuthenticated, true);
+      await prefs.setInt(_kAuthBackendUserId, backendUserId);
+      await prefs.setString(_kAuthFullName, user.fullName);
+      await prefs.setString(_kAuthUsername, user.username);
+      await prefs.setString(_kAuthEmail, user.email);
+      await prefs.setInt(_kAuthTotalXp, user.totalXp);
+      await prefs.setInt(_kAuthCurrentStreak, user.currentStreak);
+      await prefs.setInt(_kAuthLongestStreak, user.longestStreak);
+      await prefs.setStringList(
+        _kAuthWeekActiveDays,
+        user.weekActiveDays.map((b) => b ? '1' : '0').toList(),
+      );
+      if (user.lastActivityDate != null) {
+        await prefs.setString(
+          _kAuthLastActivityDate,
+          user.lastActivityDate!.toIso8601String(),
+        );
+      }
+      await prefs.setInt(_kAuthRankGlobal, user.rankGlobal);
+      await prefs.setBool(_kAuthEmailVerified, user.emailVerified);
+      await prefs.setBool(_kAuthOnboarding, user.hasCompletedOnboarding);
+      if (user.avatarUrl != null && user.avatarUrl!.isNotEmpty) {
+        await prefs.setString(_avatarStorageKey(backendUserId), user.avatarUrl!);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> updateAvatarPhoto(String? path) async {
+    final cleanPath = (path != null && path.trim().isNotEmpty) ? path.trim() : null;
+    state = state.copyWith(
+      user: cleanPath == null
+          ? state.user.copyWith(clearAvatarUrl: true)
+          : state.user.copyWith(avatarUrl: cleanPath),
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _avatarStorageKey(state.backendUserId);
+      if (cleanPath == null) {
+        await prefs.remove(key);
+      } else {
+        await prefs.setString(key, cleanPath);
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> _loadUserAvatar(int userId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_avatarStorageKey(userId));
+      return (saved != null && saved.isNotEmpty) ? saved : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _clearPersistedAuthSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kAuthIsAuthenticated);
+      await prefs.remove(_kAuthBackendUserId);
+      await prefs.remove(_kAuthFullName);
+      await prefs.remove(_kAuthUsername);
+      await prefs.remove(_kAuthEmail);
+      await prefs.remove(_kAuthTotalXp);
+      await prefs.remove(_kAuthCurrentStreak);
+      await prefs.remove(_kAuthLongestStreak);
+      await prefs.remove(_kAuthWeekActiveDays);
+      await prefs.remove(_kAuthLastActivityDate);
+      await prefs.remove(_kAuthRankGlobal);
+      await prefs.remove(_kAuthEmailVerified);
+      await prefs.remove(_kAuthOnboarding);
+    } catch (_) {}
+  }
+
+  static String _learningProgressKey(int userId) =>
+      'learning_progress_user_$userId';
+
+  static List<LearningPathModel> _buildFreshPaths() {
+    return SeedData.buildInitialPaths().map((path) {
+      final freshModules = path.modules.map((mod) {
+        final freshLessons = mod.lessons.map((les) {
+          return les.copyWith(
+            status: 'available',
+            hasExecutedQuery: false,
+            hasPassedQuiz: false,
+            quizAttempts: 0,
+          );
+        }).toList();
+        return mod.copyWith(lessons: freshLessons);
+      }).toList();
+      return path.copyWith(modules: freshModules);
+    }).toList();
+  }
+
+  Future<void> _saveUserLearningProgress(int userId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final progressMap = <String, dynamic>{
+        '_lastAccessedLessonId': state.lastAccessedLessonId,
+      };
+      for (final p in state.paths) {
+        for (final m in p.modules) {
+          for (final l in m.lessons) {
+            if (l.status != 'available' ||
+                l.hasExecutedQuery ||
+                l.hasPassedQuiz ||
+                l.quizAttempts > 0) {
+              progressMap[l.id] = {
+                'status': l.status,
+                'hasExecutedQuery': l.hasExecutedQuery,
+                'hasPassedQuiz': l.hasPassedQuiz,
+                'quizAttempts': l.quizAttempts,
+              };
+            }
+          }
+        }
+      }
+      await prefs.setString(
+        _learningProgressKey(userId),
+        jsonEncode(progressMap),
+      );
+    } catch (_) {}
+  }
+
+  Future<({List<LearningPathModel> paths, String lastLessonId})>
+      _loadUserLearningProgress(int userId) async {
+    final fresh = _buildFreshPaths();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_learningProgressKey(userId));
+      if (raw == null || raw.isEmpty) {
+        return (paths: fresh, lastLessonId: 'les-1');
+      }
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final lastId = (decoded['_lastAccessedLessonId'] as String?) ?? 'les-1';
+      final merged = fresh.map((path) {
+        final modules = path.modules.map((mod) {
+          final lessons = mod.lessons.map((les) {
+            final saved = decoded[les.id] as Map<String, dynamic>?;
+            if (saved == null) return les;
+            return les.copyWith(
+              status: (saved['status'] as String?) ?? les.status,
+              hasExecutedQuery: saved['hasExecutedQuery'] == true,
+              hasPassedQuiz: saved['hasPassedQuiz'] == true,
+              quizAttempts: (saved['quizAttempts'] as num?)?.toInt() ?? 0,
+            );
+          }).toList();
+          return mod.copyWith(lessons: lessons);
+        }).toList();
+        return path.copyWith(modules: modules);
+      }).toList();
+      return (paths: merged, lastLessonId: lastId);
+    } catch (_) {
+      return (paths: fresh, lastLessonId: 'les-1');
+    }
+  }
+
   final Set<String> _takenEmails = {
     'rani@mail.com',
     'dimas@mail.com',
@@ -192,29 +517,39 @@ class AppStateNotifier extends Notifier<AppState> {
 
   @override
   AppState build() {
+    final savedSession = ref.read(savedAuthSessionProvider);
     final initialUser = UserProfileModel(
-      id: 'usr-rani-001',
-      email: 'rani@mail.com',
-      username: 'rani_sql',
-      fullName: 'Rani Putri',
-      emailVerified: true,
-      totalXp: 840, // Level 4 (SQL Practitioner: 600..1000 XP), sesuai Mockup Bagian 14 (840 / 1.000)
-      currentStreak: 5,
-      longestStreak: 9,
-      weekActiveDays: const [true, true, true, true, true, false, false],
-      rankGlobal: 12,
-      hasCompletedOnboarding: true,
+      id: savedSession != null ? '${savedSession.backendUserId}' : 'usr-rani-001',
+      email: savedSession?.email ?? 'rani@mail.com',
+      username: savedSession?.username ?? 'rani_sql',
+      fullName: savedSession?.fullName ?? 'Rani Putri',
+      avatarUrl: savedSession?.avatarUrl,
+      emailVerified: savedSession?.emailVerified ?? true,
+      totalXp: savedSession?.totalXp ?? 840,
+      currentStreak: savedSession?.currentStreak ?? 5,
+      longestStreak: savedSession?.longestStreak ?? 9,
+      weekActiveDays: savedSession != null
+          ? savedSession.weekActiveDays
+          : const [true, true, true, true, true, false, false],
+      rankGlobal: savedSession?.rankGlobal ?? 12,
+      hasCompletedOnboarding: savedSession?.hasCompletedOnboarding ?? true,
       recommendedPathId: 'path-beginner',
       dailyGoalMinutes: 15,
       reminderTime: '19:00',
-      lastActivityDate: DateTime.now().subtract(const Duration(days: 1)),
+      lastActivityDate: savedSession != null
+          ? savedSession.lastActivityDate
+          : DateTime.now().subtract(const Duration(days: 1)),
     );
 
     final initialState = AppState(
       isInitialized: true,
-      isAuthenticated: true,
+      isAuthenticated: savedSession != null,
+      backendUserId: savedSession?.backendUserId ?? AppConstants.defaultBackendUserId,
       user: initialUser,
-      paths: SeedData.buildInitialPaths(),
+      paths: savedSession != null
+          ? _buildFreshPaths()
+          : SeedData.buildInitialPaths(),
+      lastAccessedLessonId: savedSession != null ? 'les-1' : 'les-5',
       challenges: SeedData.buildInitialChallenges(),
       dailyMissions: SeedData.buildInitialMissions(),
       achievements: SeedData.buildInitialAchievements(),
@@ -241,7 +576,374 @@ class AppStateNotifier extends Notifier<AppState> {
     );
 
     _loadCachedData();
+    if (savedSession != null) {
+      Future.microtask(() async {
+        final local = await _loadUserLearningProgress(savedSession.backendUserId);
+        state = state.copyWith(
+          paths: local.paths,
+          lastAccessedLessonId: local.lastLessonId,
+        );
+        _recordValidLearningActivity();
+        await _persistAuthSession(
+          backendUserId: savedSession.backendUserId,
+          user: state.user,
+        );
+        await syncFromBackend();
+      });
+    }
     return initialState;
+  }
+
+  Future<void> syncFromBackend() async {
+    try {
+      final storage = ref.read(secureTokenStorageProvider);
+      final savedUid = int.tryParse(await storage.getUserId() ?? '');
+      final uid = (savedUid != null && savedUid > 0)
+          ? savedUid
+          : state.backendUserId;
+
+      final api = ref.read(byteBaseApiServiceProvider);
+      await api.ensureReachableEndpoint(force: !state.isBackendConnected);
+      final shouldCheckIn = state.isAuthenticated;
+      final results = await Future.wait([
+        api.fetchDashboard(uid, checkIn: shouldCheckIn),
+        api.fetchLeaderboard(uid),
+        api.fetchSettings(uid),
+        api.fetchDailyMissions(uid).catchError((_) => const <String, dynamic>{}),
+        api.fetchStreak(uid, checkIn: shouldCheckIn).catchError((_) => const <String, dynamic>{}),
+        api.fetchNotifications(uid).catchError((_) => const <String, dynamic>{}),
+        api.fetchLearning(uid).catchError((_) => const <String, dynamic>{}),
+      ]);
+
+      final dash = results[0];
+      final lb = results[1];
+      final settings = results[2];
+      final missionsPayload = results[3];
+      final streakPayload = results[4];
+      final notifPayload = results[5];
+      final learningPayload = results[6];
+
+      final dashUser = dash['user'] as Map<String, dynamic>?;
+      final resolvedRemoteUid = (dashUser?['id'] as num?)?.toInt();
+      final effectiveUid =
+          (resolvedRemoteUid != null && resolvedRemoteUid > 0)
+              ? resolvedRemoteUid
+              : uid;
+      if (effectiveUid != uid) {
+        final existingAccess = await storage.getAccessToken();
+        final existingRefresh = await storage.getRefreshToken();
+        await storage.saveTokens(
+          accessToken: existingAccess ?? 'jwt_access_$effectiveUid',
+          refreshToken: existingRefresh ?? 'opaque_refresh_$effectiveUid',
+          userId: '$effectiveUid',
+        );
+      }
+      final dashStats = dash['statistics'] as Map<String, dynamic>?;
+      final dashLbCurrent =
+          (dash['leaderboard'] as Map<String, dynamic>?)?['currentUser']
+              as Map<String, dynamic>?;
+      final profile = settings['profile'] as Map<String, dynamic>?;
+      final notifications = settings['notifications'] as Map<String, dynamic>?;
+      final streakData = streakPayload['data'] as Map<String, dynamic>?;
+
+      final weeklyDaysFromStreak = (streakData?['week_days'] as List<dynamic>?)
+          ?.map((d) => (d as Map<String, dynamic>)['completed'] == true)
+          .toList();
+      final weeklyDaysFromDash =
+          ((dash['weeklyActivity'] as Map<String, dynamic>?)?['days']
+                  as List<dynamic>?)
+              ?.map((d) => (d as Map<String, dynamic>)['completed'] == true)
+              .toList();
+      final weeklyDays =
+          (weeklyDaysFromStreak != null && weeklyDaysFromStreak.length == 7)
+              ? weeklyDaysFromStreak
+              : weeklyDaysFromDash;
+
+      final rawMissions =
+          (missionsPayload['data'] as List<dynamic>?) ??
+          (dash['dailyMissions'] as List<dynamic>?) ??
+          const [];
+      final parsedMissions = rawMissions.isNotEmpty
+          ? rawMissions.map((item) {
+              final m = item as Map<String, dynamic>;
+              final req = m['requirement'] as Map<String, dynamic>?;
+              final reqType = (req?['type'] as String?) ??
+                  (m['requirement_type'] as String?) ??
+                  _inferMissionReqType(m['mission_id'] as String? ?? '');
+              final targetVal = (req?['target'] as num?)?.toInt() ??
+                  (m['target'] as num?)?.toInt() ??
+                  1;
+              final rawDiff = (m['difficulty'] as String? ?? '').toLowerCase();
+              final difficultyLabel = rawDiff == 'easy'
+                  ? 'Mudah'
+                  : rawDiff == 'medium'
+                      ? 'Sedang'
+                      : rawDiff == 'hard'
+                          ? 'Sulit'
+                          : 'Harian';
+              final statusStr = (m['status'] as String?) ?? 'available';
+              final expires = DateTime.tryParse(
+                    (m['expires_at'] as String?) ?? '',
+                  ) ??
+                  DateTime.now().add(const Duration(hours: 12));
+              return DailyMissionModel(
+                id: '${m['id'] ?? m['mission_id'] ?? ''}',
+                title: (m['title'] as String?) ?? 'Misi Harian',
+                description: (m['description'] as String?) ?? '',
+                requirementType: reqType,
+                target: targetVal,
+                progress: (m['progress'] as num?)?.toInt() ?? 0,
+                xpReward: (m['xp_reward'] as num?)?.toInt() ?? 25,
+                difficulty: difficultyLabel,
+                status: statusStr,
+                expiresAt: expires,
+                xpAwarded: statusStr == 'completed',
+              );
+            }).toList()
+          : null;
+
+      final rawUsers = (lb['users'] as List<dynamic>?) ?? const [];
+      final parsedLeaderboard = rawUsers.map((item) {
+        final m = item as Map<String, dynamic>;
+        final entryUid = (m['userId'] as num?)?.toInt() ?? 0;
+        final rawUsername = (m['username'] as String? ?? '').replaceFirst('@', '');
+        return LeaderboardEntryModel(
+          rank: (m['rank'] as num?)?.toInt() ?? 0,
+          userId: '$entryUid',
+          username: rawUsername,
+          fullName: (m['name'] as String?) ?? 'Learner',
+          level: (m['level'] as num?)?.toInt() ?? 1,
+          xp: (m['xp'] as num?)?.toInt() ?? 0,
+          isCurrentUser: entryUid == uid,
+        );
+      }).toList();
+
+      final lastActDate = DateTime.tryParse(
+        (streakData?['last_activity_date'] as String?) ?? '',
+      );
+
+      final updatedUser = state.user.copyWith(
+        id: '$effectiveUid',
+        fullName: _pickNonEmpty(
+          [
+            profile?['name'] as String?,
+            dashUser?['name'] as String?,
+          ],
+          state.user.fullName,
+        ),
+        username: _pickNonEmpty(
+          [
+            profile?['username'] as String?,
+            dashUser?['username'] as String?,
+          ],
+          state.user.username,
+        ),
+        email: _pickNonEmpty(
+          [
+            profile?['email'] as String?,
+            dashUser?['email'] as String?,
+          ],
+          state.user.email,
+        ),
+        totalXp: (dashUser?['xp'] as num?)?.toInt() ?? state.user.totalXp,
+        currentStreak:
+            (streakData?['current_streak'] as num?)?.toInt() ??
+                (dashUser?['streak'] as num?)?.toInt() ??
+                state.user.currentStreak,
+        longestStreak:
+            (streakData?['longest_streak'] as num?)?.toInt() ??
+                (dashUser?['longestStreak'] as num?)?.toInt() ??
+                state.user.longestStreak,
+        lastActivityDate: lastActDate ?? state.user.lastActivityDate,
+        timezone: (streakData?['timezone'] as String?) ?? state.user.timezone,
+        rankGlobal:
+            (dashLbCurrent?['rank'] as num?)?.toInt() ?? state.user.rankGlobal,
+        weekActiveDays: (weeklyDays != null && weeklyDays.length == 7)
+            ? weeklyDays
+            : state.user.weekActiveDays,
+        reminderTime:
+            (settings['reminderTime'] as String?) ?? state.user.reminderTime,
+        hideFromLeaderboard:
+            (notifications?['hideLeaderboard'] as bool?) ??
+                state.user.hideFromLeaderboard,
+      );
+
+      final rawNotifs = (notifPayload['data'] as List<dynamic>?) ?? const [];
+      final parsedNotifications = rawNotifs.isNotEmpty
+          ? rawNotifs.map((item) {
+              final n = item as Map<String, dynamic>;
+              final type = (n['type'] as String?) ?? 'daily_mission';
+              final deepLink = type == 'level_up'
+                  ? '/profile'
+                  : type == 'achievement_unlocked'
+                      ? '/achievements'
+                      : '/missions';
+              return AppNotificationModel(
+                id: '${n['id'] ?? ''}',
+                type: type,
+                title: (n['title'] as String?) ?? 'Notifikasi',
+                body: (n['body'] as String?) ?? '',
+                createdAt: DateTime.tryParse(
+                      (n['created_at'] as String?) ?? '',
+                    ) ??
+                    DateTime.now(),
+                isRead: n['is_read'] == true,
+                deepLink: deepLink,
+              );
+            }).toList()
+          : null;
+
+      final rawModules = (learningPayload['modules'] as List<dynamic>?) ?? const [];
+      List<LearningPathModel>? syncedPaths;
+      final unsyncedCompletedLessons = <LessonModel>[];
+      if (rawModules.isNotEmpty) {
+        final remoteModById = <String, Map<String, dynamic>>{};
+        final remoteLessonById = <String, Map<String, dynamic>>{};
+        for (final rm in rawModules) {
+          final mMap = rm as Map<String, dynamic>;
+          final mid = mMap['moduleId'] as String?;
+          if (mid != null && mid.isNotEmpty) {
+            remoteModById[mid] = mMap;
+          }
+          final items = (mMap['lessonItems'] as List<dynamic>?) ?? const [];
+          for (final li in items) {
+            final lMap = li as Map<String, dynamic>;
+            final lid = lMap['id'] as String?;
+            if (lid != null && lid.isNotEmpty) {
+              remoteLessonById[lid] = lMap;
+            }
+          }
+        }
+
+        syncedPaths = state.paths.map((path) {
+          final updatedModules = path.modules.map((mod) {
+            final rm = remoteModById[mod.id];
+            final updatedLessons = mod.lessons.map((les) {
+              final rl = remoteLessonById[les.id];
+              if (rl == null) return les;
+              final remoteStatus = rl['status'] as String?;
+              if (les.status == 'completed' && remoteStatus != 'completed') {
+                unsyncedCompletedLessons.add(les);
+              }
+              final mergedStatus = _mergeLessonStatus(les.status, remoteStatus);
+              final rawCodes = rl['code_examples'] as List<dynamic>?;
+              return les.copyWith(
+                title: (rl['title'] as String?) ?? les.title,
+                description: (rl['description'] as String?) ?? les.description,
+                contentMarkdown:
+                    (rl['content_markdown'] as String?) ?? les.contentMarkdown,
+                codeExamples: rawCodes != null && rawCodes.isNotEmpty
+                    ? rawCodes.map((e) => '$e').toList()
+                    : les.codeExamples,
+                practicePrompt:
+                    (rl['practice_prompt'] as String?)?.isNotEmpty == true
+                        ? rl['practice_prompt'] as String
+                        : les.practicePrompt,
+                starterQuery:
+                    (rl['starter_query'] as String?)?.isNotEmpty == true
+                        ? rl['starter_query'] as String
+                        : les.starterQuery,
+                estimatedMinutes:
+                    (rl['estimated_minutes'] as num?)?.toInt() ??
+                        les.estimatedMinutes,
+                xpReward: (rl['xp_reward'] as num?)?.toInt() ?? les.xpReward,
+                status: mergedStatus,
+                hasExecutedQuery: rl['has_executed_query'] == true ||
+                    les.hasExecutedQuery ||
+                    mergedStatus == 'completed',
+                hasPassedQuiz: rl['has_passed_quiz'] == true ||
+                    les.hasPassedQuiz ||
+                    mergedStatus == 'completed',
+              );
+            }).toList();
+            return mod.copyWith(
+              title: (rm?['title'] as String?) ?? mod.title,
+              description: (rm?['description'] as String?) ?? mod.description,
+              lessons: updatedLessons,
+            );
+          }).toList();
+          return path.copyWith(modules: updatedModules);
+        }).toList();
+      }
+
+      int? backfilledTotalXp;
+      if (unsyncedCompletedLessons.isNotEmpty) {
+        for (final les in unsyncedCompletedLessons) {
+          try {
+            final completeRes = await api.completeLessonRemote(
+              lessonId: les.id,
+              userId: effectiveUid,
+              timeSpentSeconds: les.estimatedMinutes * 60,
+              hasExecutedQuery: true,
+              hasPassedQuiz: true,
+            );
+            final dataMap = completeRes['data'] as Map<String, dynamic>?;
+            final remoteXp = (dataMap?['total_xp'] as num?)?.toInt();
+            if (remoteXp != null) {
+              backfilledTotalXp = remoteXp;
+            }
+          } catch (_) {}
+        }
+      }
+
+      final remoteDashXp = (dashUser?['xp'] as num?)?.toInt();
+      final effectiveTotalXp = backfilledTotalXp != null
+          ? (backfilledTotalXp > state.user.totalXp
+              ? backfilledTotalXp
+              : state.user.totalXp)
+          : (remoteDashXp != null
+              ? (unsyncedCompletedLessons.isNotEmpty &&
+                      state.user.totalXp > remoteDashXp
+                  ? state.user.totalXp
+                  : remoteDashXp)
+              : state.user.totalXp);
+      final finalUser = updatedUser.copyWith(totalXp: effectiveTotalXp);
+
+      state = state.copyWith(
+        backendUserId: effectiveUid,
+        isBackendConnected: true,
+        remoteAccuracyPercent: (dashStats?['accuracy'] as num?)?.toInt(),
+        user: finalUser,
+        paths: syncedPaths ?? state.paths,
+        dailyMissions: parsedMissions ?? state.dailyMissions,
+        notifications: parsedNotifications ?? state.notifications,
+        remoteLeaderboard: parsedLeaderboard,
+      );
+      if (state.isAuthenticated) {
+        await _persistAuthSession(backendUserId: effectiveUid, user: finalUser);
+        await _saveUserLearningProgress(effectiveUid);
+      }
+    } catch (_) {
+      // Tetap gunakan state/cache lokal saat backend Docker offline atau saat unit test
+    }
+  }
+
+  Future<void> _pushSettingsToBackend() async {
+    try {
+      final api = ref.read(byteBaseApiServiceProvider);
+      await api.saveSettings(
+        userId: state.backendUserId,
+        payload: {
+          'profile': {
+            'name': state.user.fullName,
+            'username': state.user.username,
+            'email': state.user.email,
+            'timezone': state.user.timezone,
+            'bio': '',
+          },
+          'theme': state.user.themeMode,
+          'language': state.user.language == 'id' ? 'Indonesia' : 'English',
+          'reminderTime': state.user.reminderTime,
+          'notifications': {
+            'levelUp': true,
+            'dailyChallenge': true,
+            'community': true,
+            'newsletter': false,
+            'hideLeaderboard': state.user.hideFromLeaderboard,
+          },
+        },
+      );
+    } catch (_) {}
   }
 
   Future<void> _loadCachedData() async {
@@ -370,8 +1072,18 @@ class AppStateNotifier extends Notifier<AppState> {
           )
         : null;
 
-    if (lastDate != null && lastDate.isAtSameMomentAs(todayDate)) {
-      // Aktivitas kedua di hari yang sama tidak menambah streak (AC-11)
+    final weekdayIdx = (now.weekday - 1).clamp(0, 6);
+    if (lastDate != null &&
+        lastDate.isAtSameMomentAs(todayDate) &&
+        state.user.currentStreak > 0) {
+      if (weekdayIdx < state.user.weekActiveDays.length &&
+          !state.user.weekActiveDays[weekdayIdx]) {
+        final updatedWeek = List<bool>.from(state.user.weekActiveDays);
+        updatedWeek[weekdayIdx] = true;
+        state = state.copyWith(
+          user: state.user.copyWith(weekActiveDays: updatedWeek),
+        );
+      }
       return;
     }
 
@@ -379,7 +1091,7 @@ class AppStateNotifier extends Notifier<AppState> {
     if (lastDate != null &&
         todayDate.difference(lastDate).inDays == 1) {
       newStreak = state.user.currentStreak + 1;
-    } else if (lastDate == null) {
+    } else if (lastDate == null && state.user.currentStreak > 0) {
       newStreak = state.user.currentStreak + 1;
     } else {
       newStreak = 1;
@@ -389,9 +1101,10 @@ class AppStateNotifier extends Notifier<AppState> {
         ? newStreak
         : state.user.longestStreak;
 
-    final weekdayIdx = (now.weekday - 1).clamp(0, 6);
     final updatedWeek = List<bool>.from(state.user.weekActiveDays);
-    updatedWeek[weekdayIdx] = true;
+    if (weekdayIdx < updatedWeek.length) {
+      updatedWeek[weekdayIdx] = true;
+    }
 
     state = state.copyWith(
       user: state.user.copyWith(
@@ -519,11 +1232,44 @@ class AppStateNotifier extends Notifier<AppState> {
       return 'PASSWORD_WEAK: Password minimal 8 karakter dan wajib memuat huruf serta angka.';
     }
 
+    // Sinkronkan registrasi ke Next.js + PostgreSQL Backend jika tersedia
+    int registeredBackendId = state.backendUserId;
+    String? remoteAccessToken;
+    String? remoteRefreshToken;
+    try {
+      final api = ref.read(byteBaseApiServiceProvider);
+      await api.ensureReachableEndpoint();
+      final res = await api.register(
+        name: cleanName.isEmpty ? cleanUser : cleanName,
+        username: cleanUser,
+        email: cleanEmail,
+        password: password,
+      );
+      final dataEnv = res['data'] as Map<String, dynamic>?;
+      final remoteUser = (res['user'] ?? dataEnv?['user']) as Map<String, dynamic>?;
+      final remoteId = (remoteUser?['id'] as num?)?.toInt();
+      if (remoteId != null && remoteId > 0) {
+        registeredBackendId = remoteId;
+      }
+      remoteAccessToken = dataEnv?['access_token'] as String?;
+      remoteRefreshToken = dataEnv?['refresh_token'] as String?;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409) {
+        return 'EMAIL_TAKEN: Username atau email sudah terdaftar di database.';
+      }
+      if (e.response?.statusCode == 400 || e.response?.statusCode == 422) {
+        return (e.response?.data is Map)
+            ? '${(e.response?.data as Map)['message'] ?? (e.response?.data as Map)['error'] ?? 'Data registrasi tidak valid.'}'
+            : 'Data registrasi tidak valid.';
+      }
+      // Offline fallback: lanjutkan registrasi lokal
+    } catch (_) {}
+
     _takenEmails.add(cleanEmail);
     _takenUsernames.add(cleanUser);
 
     final newUser = UserProfileModel(
-      id: 'usr_${DateTime.now().millisecondsSinceEpoch}',
+      id: '$registeredBackendId',
       email: cleanEmail,
       username: cleanUser,
       fullName: cleanName.isEmpty ? cleanUser : cleanName,
@@ -540,18 +1286,24 @@ class AppStateNotifier extends Notifier<AppState> {
     );
 
     await ref.read(secureTokenStorageProvider).saveTokens(
-          accessToken: 'jwt_access_${newUser.id}',
-          refreshToken: 'opaque_refresh_${newUser.id}',
+          accessToken: remoteAccessToken ?? 'jwt_access_${newUser.id}',
+          refreshToken: remoteRefreshToken ?? 'opaque_refresh_${newUser.id}',
           userId: newUser.id,
         );
 
     state = state.copyWith(
       isAuthenticated: true,
+      backendUserId: registeredBackendId,
       user: newUser,
+      paths: _buildFreshPaths(),
+      lastAccessedLessonId: 'les-1',
       failedLoginAttempts: 0,
       clearLockout: true,
     );
+    await _persistAuthSession(backendUserId: registeredBackendId, user: newUser);
+    await _saveUserLearningProgress(registeredBackendId);
     _recordAnalyticsEvent('user_registered', {'method': 'email'});
+    syncFromBackend();
     return null;
   }
 
@@ -585,24 +1337,122 @@ class AppStateNotifier extends Notifier<AppState> {
       return 'INVALID_CREDENTIALS: Email atau password salah (${5 - nextFails} kesempatan tersisa).';
     }
 
-    final updatedUser = state.user.copyWith(
+    // Autentikasi ke Next.js + PostgreSQL Backend jika online
+    int loggedInBackendId = state.backendUserId;
+    String? remoteAccessToken;
+    String? remoteRefreshToken;
+    final cleanIdentifier = email.trim().replaceFirst('@', '');
+    final fallbackName = _fallbackNameFromIdentifier(cleanIdentifier);
+    final fallbackUsername = cleanIdentifier.contains('@')
+        ? cleanIdentifier.split('@').first
+        : cleanIdentifier;
+    final sameAccountAsCurrent =
+        state.user.email.toLowerCase() == cleanEmail ||
+        state.user.username.toLowerCase() == cleanIdentifier.toLowerCase();
+    UserProfileModel updatedUser = state.user.copyWith(
+      fullName: fallbackName,
+      username: fallbackUsername,
       email: cleanEmail,
+      totalXp: sameAccountAsCurrent ? state.user.totalXp : 0,
+      currentStreak: sameAccountAsCurrent ? state.user.currentStreak : 0,
+      longestStreak: sameAccountAsCurrent ? state.user.longestStreak : 0,
+      weekActiveDays: sameAccountAsCurrent
+          ? state.user.weekActiveDays
+          : const [false, false, false, false, false, false, false],
+      clearLastActivityDate: !sameAccountAsCurrent,
+      rankGlobal: sameAccountAsCurrent ? state.user.rankGlobal : 0,
       status: 'active',
     );
 
+    bool remoteSyncedStreak = false;
+    try {
+      final api = ref.read(byteBaseApiServiceProvider);
+      await api.ensureReachableEndpoint(force: true);
+      final res = await api.login(identifier: cleanEmail, password: password);
+      final dataEnv = res['data'] as Map<String, dynamic>?;
+      final remoteUser = (res['user'] ?? dataEnv?['user']) as Map<String, dynamic>?;
+      final remoteId = (remoteUser?['id'] as num?)?.toInt();
+      if (remoteUser != null && remoteId != null && remoteId > 0) {
+        loggedInBackendId = remoteId;
+        final remoteStreak = (remoteUser['streak'] as num?)?.toInt();
+        final remoteLongest = (remoteUser['longest_streak'] as num?)?.toInt();
+        final nowLocal = DateTime.now();
+        final todayIdx = (nowLocal.weekday - 1).clamp(0, 6);
+        final nextWeek = List<bool>.from(updatedUser.weekActiveDays);
+        if (remoteStreak != null && remoteStreak > 0 && todayIdx < nextWeek.length) {
+          nextWeek[todayIdx] = true;
+          remoteSyncedStreak = true;
+        }
+        updatedUser = updatedUser.copyWith(
+          id: '$remoteId',
+          fullName: _pickNonEmpty(
+            [remoteUser['name'] as String?],
+            fallbackName,
+          ),
+          username: _pickNonEmpty(
+            [remoteUser['username'] as String?],
+            fallbackUsername,
+          ),
+          email: _pickNonEmpty(
+            [remoteUser['email'] as String?],
+            cleanEmail,
+          ),
+          totalXp: (remoteUser['xp'] as num?)?.toInt() ?? 0,
+          currentStreak: remoteStreak ?? updatedUser.currentStreak,
+          longestStreak: remoteLongest ?? remoteStreak ?? updatedUser.longestStreak,
+          weekActiveDays: nextWeek,
+          lastActivityDate: remoteSyncedStreak
+              ? DateTime(nowLocal.year, nowLocal.month, nowLocal.day)
+              : updatedUser.lastActivityDate,
+          emailVerified: (remoteUser['email_verified'] as bool?) ?? true,
+        );
+      }
+      remoteAccessToken = dataEnv?['access_token'] as String?;
+      remoteRefreshToken = dataEnv?['refresh_token'] as String?;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        final nextFails = state.failedLoginAttempts + 1;
+        state = state.copyWith(failedLoginAttempts: nextFails);
+        return 'INVALID_CREDENTIALS: Email atau password salah (${5 - nextFails} kesempatan tersisa).';
+      }
+      if (e.response?.statusCode == 403) {
+        return 'ACCOUNT_SUSPENDED: Akun ini sedang ditangguhkan oleh administrator.';
+      }
+      if (e.response?.statusCode == 429) {
+        return 'TOO_MANY_ATTEMPTS: Terlalu banyak percobaan gagal. Tunggu 15 menit.';
+      }
+      // Offline fallback: lanjutkan sesi lokal
+    } catch (_) {}
+
     await ref.read(secureTokenStorageProvider).saveTokens(
-          accessToken: 'jwt_access_${updatedUser.id}',
-          refreshToken: 'opaque_refresh_${updatedUser.id}',
-          userId: updatedUser.id,
+          accessToken: remoteAccessToken ?? 'jwt_access_$loggedInBackendId',
+          refreshToken: remoteRefreshToken ?? 'opaque_refresh_$loggedInBackendId',
+          userId: '$loggedInBackendId',
         );
 
+    final savedAvatar = await _loadUserAvatar(loggedInBackendId);
+    if (savedAvatar != null) {
+      updatedUser = updatedUser.copyWith(avatarUrl: savedAvatar);
+    } else {
+      updatedUser = updatedUser.copyWith(clearAvatarUrl: true);
+    }
+
+    final savedLearning = await _loadUserLearningProgress(loggedInBackendId);
     state = state.copyWith(
       isAuthenticated: true,
+      backendUserId: loggedInBackendId,
       user: updatedUser,
+      paths: savedLearning.paths,
+      lastAccessedLessonId: savedLearning.lastLessonId,
       failedLoginAttempts: 0,
       clearLockout: true,
     );
+    if (!remoteSyncedStreak) {
+      _recordValidLearningActivity();
+    }
+    await _persistAuthSession(backendUserId: loggedInBackendId, user: state.user);
     _recordAnalyticsEvent('user_login', {'method': 'email'});
+    await syncFromBackend();
     return null;
   }
 
@@ -623,6 +1473,7 @@ class AppStateNotifier extends Notifier<AppState> {
       failedLoginAttempts: 0,
       clearLockout: true,
     );
+    await _persistAuthSession(backendUserId: state.backendUserId, user: updatedUser);
     _recordAnalyticsEvent('user_login', {'method': 'google'});
   }
 
@@ -812,6 +1663,7 @@ class AppStateNotifier extends Notifier<AppState> {
       paths: updatedPaths,
       lastAccessedLessonId: nextLessonId ?? lessonId,
     );
+    _saveUserLearningProgress(state.backendUserId);
 
     int xpGiven = 0;
     bool leveledUp = false;
@@ -833,6 +1685,21 @@ class AppStateNotifier extends Notifier<AppState> {
     }
 
     _recordValidLearningActivity();
+
+    final api = ref.read(byteBaseApiServiceProvider);
+    Future.microtask(() async {
+      try {
+        await api.ensureReachableEndpoint(force: !state.isBackendConnected);
+        await api.completeLessonRemote(
+          lessonId: lesson.id,
+          userId: state.backendUserId,
+          timeSpentSeconds: lesson.estimatedMinutes * 60,
+          hasExecutedQuery: true,
+          hasPassedQuiz: true,
+        );
+        await syncFromBackend();
+      } catch (_) {}
+    });
 
     return (
       success: true,
@@ -859,6 +1726,9 @@ class AppStateNotifier extends Notifier<AppState> {
       return path.copyWith(modules: updatedModules);
     }).toList();
     state = state.copyWith(paths: updatedPaths);
+    if (state.isAuthenticated) {
+      _saveUserLearningProgress(state.backendUserId);
+    }
   }
 
   /// AC-09: Membuka Hint berikutnya pada SQL Challenge (biaya 10% XP dasar per hint)
@@ -1024,7 +1894,69 @@ class AppStateNotifier extends Notifier<AppState> {
     state = state.copyWith(challenges: updated);
   }
 
-  /// Bagian 20: Klaim/Complete Misi Harian
+  String _inferMissionReqType(String missionId) {
+    final lower = missionId.toLowerCase();
+    if (lower.contains('battle')) return 'battle_won';
+    if (lower.contains('quiz')) return 'quiz_passed';
+    if (lower.contains('lesson')) return 'lesson_completed';
+    if (lower.contains('challenge')) return 'challenge_completed';
+    if (lower.contains('xp')) return 'xp_earned';
+    return 'lesson_completed';
+  }
+
+  /// Bagian 20: Klaim Misi Harian terverifikasi server (hanya jika progress >= target)
+  Future<({bool ok, int xpAwarded, String message})> claimDailyMissionVerified(
+    String missionId,
+  ) async {
+    final idx = state.dailyMissions.indexWhere((m) => m.id == missionId);
+    if (idx == -1) {
+      return (ok: false, xpAwarded: 0, message: 'Misi harian tidak ditemukan.');
+    }
+    final m = state.dailyMissions[idx];
+    if (m.status == 'completed') {
+      return (ok: true, xpAwarded: 0, message: 'Misi harian ini sudah selesai.');
+    }
+    if (m.progress < m.target) {
+      return (
+        ok: false,
+        xpAwarded: 0,
+        message:
+            'Progress belum mencapai target (${m.progress}/${m.target}). Selesaikan aktivitasnya terlebih dahulu.',
+      );
+    }
+
+    if (state.isBackendConnected) {
+      try {
+        final api = ref.read(byteBaseApiServiceProvider);
+        final res = await api.completeDailyMission(
+          missionId: missionId,
+          userId: state.backendUserId,
+        );
+        final data = res['data'] as Map<String, dynamic>?;
+        final xp = (data?['xp_awarded'] as num?)?.toInt() ?? m.xpReward;
+        await syncFromBackend();
+        return (
+          ok: true,
+          xpAwarded: xp,
+          message: 'Misi selesai! +$xp XP tersimpan di PostgreSQL.',
+        );
+      } on DioException catch (e) {
+        final msg = (e.response?.data is Map)
+            ? '${(e.response?.data as Map)['message'] ?? 'Progress misi belum memenuhi syarat.'}'
+            : 'Gagal mengklaim misi ke server.';
+        return (ok: false, xpAwarded: 0, message: msg);
+      } catch (_) {}
+    }
+
+    final earned = claimDailyMission(missionId);
+    return (
+      ok: true,
+      xpAwarded: earned,
+      message: 'Misi selesai! +$earned XP ditambahkan.',
+    );
+  }
+
+  /// Bagian 20: Klaim/Complete Misi Harian (lokal/offline)
   int claimDailyMission(String missionId) {
     final idx = state.dailyMissions.indexWhere((m) => m.id == missionId);
     if (idx == -1) return 0;
@@ -1085,6 +2017,7 @@ class AppStateNotifier extends Notifier<AppState> {
         avatarUrl: avatarUrl,
       ),
     );
+    _pushSettingsToBackend();
     return null;
   }
 
@@ -1104,6 +2037,7 @@ class AppStateNotifier extends Notifier<AppState> {
       ),
       soundEnabled: soundEnabled,
     );
+    _pushSettingsToBackend();
   }
 
   void markNotificationRead(String id) {
@@ -1112,12 +2046,27 @@ class AppStateNotifier extends Notifier<AppState> {
       return n;
     }).toList();
     state = state.copyWith(notifications: updated);
+    if (state.isBackendConnected && int.tryParse(id) != null) {
+      ref
+          .read(byteBaseApiServiceProvider)
+          .markNotificationRead(
+            notificationId: id,
+            userId: state.backendUserId,
+          )
+          .catchError((_) {});
+    }
   }
 
   void markAllNotificationsRead() {
     final updated =
         state.notifications.map((n) => n.copyWith(isRead: true)).toList();
     state = state.copyWith(notifications: updated);
+    if (state.isBackendConnected) {
+      ref
+          .read(byteBaseApiServiceProvider)
+          .markAllNotificationsRead(state.backendUserId)
+          .catchError((_) {});
+    }
   }
 
   void setSimulatedState(ScreenSimulatedState simState) {
@@ -1125,14 +2074,24 @@ class AppStateNotifier extends Notifier<AppState> {
   }
 
   Future<void> logout() async {
+    if (state.isAuthenticated) {
+      await _saveUserLearningProgress(state.backendUserId);
+    }
     await ref.read(secureTokenStorageProvider).clearTokens();
-    state = state.copyWith(isAuthenticated: false);
+    await _clearPersistedAuthSession();
+    state = state.copyWith(
+      isAuthenticated: false,
+      user: state.user.copyWith(clearAvatarUrl: true),
+      paths: _buildFreshPaths(),
+      lastAccessedLessonId: 'les-1',
+    );
   }
 
   /// AC-14: Hapus akun (dinonaktifkan langsung, sesi dicabut, dikeluarkan dari leaderboard)
   Future<bool> deleteAccount(String confirmPassword) async {
     if (confirmPassword.trim().isEmpty) return false;
     await ref.read(secureTokenStorageProvider).clearTokens();
+    await _clearPersistedAuthSession();
     state = state.copyWith(
       isAuthenticated: false,
       user: state.user.copyWith(

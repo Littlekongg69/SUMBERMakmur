@@ -15,7 +15,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<UserProfileModel> getCurrentUser() async {
-    return stateNotifier.state.user;
+    return stateNotifier.currentUser;
   }
 
   @override

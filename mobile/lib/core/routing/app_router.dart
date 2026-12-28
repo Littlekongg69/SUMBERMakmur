@@ -6,6 +6,7 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/certificate/presentation/certificates_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/leaderboard/presentation/leaderboard_screen.dart';
 import '../../features/learning/presentation/learning_path_screen.dart';
@@ -17,6 +18,7 @@ import '../../features/profile/presentation/achievement_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/settings_screen.dart';
+import '../../features/godot_battle/presentation/godot_battle_arena_screen.dart';
 import '../../features/sql_game/presentation/sql_challenge_screen.dart';
 import '../../features/sql_game/presentation/sql_game_screen.dart';
 import '../../shared/models/app_state_provider.dart';
@@ -26,10 +28,41 @@ import '../../shared/widgets/sqlquest_widgets.dart';
 /// Konfigurasi GoRouter dengan StatefulShellRoute.indexedStack (mempertahankan state 4 tab),
 /// Auth guard, deep link sqlquest://challenge/:id, serta layar 403 & 404.
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final authNotifier = ValueNotifier<bool>(
+    ref.read(appStateProvider).isAuthenticated,
+  );
+  ref.listen<bool>(
+    appStateProvider.select((s) => s.isAuthenticated),
+    (_, next) => authNotifier.value = next,
+  );
+  ref.onDispose(authNotifier.dispose);
+
+  const publicRoutes = {
+    '/splash',
+    '/onboarding',
+    '/login',
+    '/register',
+    '/forgot-password',
+  };
+
   return GoRouter(
-    initialLocation: '/home',
+    initialLocation: ref.read(appStateProvider).isAuthenticated ? '/home' : '/login',
+    refreshListenable: authNotifier,
     redirect: (context, routerState) {
       final loc = routerState.uri.toString();
+      final path = routerState.matchedLocation;
+      final isAuthenticated = ref.read(appStateProvider).isAuthenticated;
+
+      // Wajib login sebelum mengakses fitur aplikasi
+      if (!isAuthenticated && !publicRoutes.contains(path)) {
+        return '/login';
+      }
+
+      // Jika sudah login, langsung masuk ke Beranda (tidak perlu login lagi)
+      if (isAuthenticated && (path == '/login' || path == '/register')) {
+        return '/home';
+      }
+
       // MOB-07: Deep link sqlquest://challenge/:id
       if (loc.startsWith('sqlquest://challenge/')) {
         final id = loc.replaceFirst('sqlquest://challenge/', '');
@@ -171,6 +204,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/game/godot-battle/:levelId',
+        builder: (context, state) {
+          final levelId =
+              int.tryParse(state.pathParameters['levelId'] ?? '1') ?? 1;
+          return GodotBattleArenaScreen(levelId: levelId);
+        },
+      ),
+      GoRoute(
         path: '/game/challenges/:id',
         builder: (context, state) => SqlChallengeScreen(
           challengeId: state.pathParameters['id'] ?? 'chal-1',
@@ -187,6 +228,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/achievements',
         builder: (context, state) => const AchievementScreen(),
+      ),
+      GoRoute(
+        path: '/certificates',
+        builder: (context, state) => const CertificatesScreen(),
       ),
       GoRoute(
         path: '/notifications',
