@@ -23,6 +23,23 @@ class NotificationScreen extends ConsumerWidget {
     }
   }
 
+  static const Set<String> _shellTabRoutes = {
+    '/home',
+    '/learn',
+    '/game',
+    '/profile',
+  };
+
+  void _openDeepLink(BuildContext context, String link) {
+    final normalized = link.trim();
+    if (normalized.isEmpty) return;
+    if (_shellTabRoutes.contains(normalized)) {
+      context.go(normalized);
+    } else {
+      context.push(normalized);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(appStateProvider);
@@ -47,26 +64,38 @@ class NotificationScreen extends ConsumerWidget {
         onRetry: () => ref
             .read(appStateProvider.notifier)
             .setSimulatedState(ScreenSimulatedState.normal),
-        child: notifications.isEmpty
-            ? const Center(child: Text('Belum ada notifikasi.'))
-            : ListView.separated(
-                padding: const EdgeInsets.all(16),
-                itemCount: notifications.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, idx) {
-                  final n = notifications[idx];
-                  return AppCard(
-                    borderColor:
-                        n.isRead ? null : DesignTokens.primaryLight,
-                    borderWidth: n.isRead ? 1 : 1.5,
-                    onTap: () {
-                      ref
-                          .read(appStateProvider.notifier)
-                          .markNotificationRead(n.id);
-                      if (n.deepLink != null) {
-                        context.push(n.deepLink!);
-                      }
-                    },
+        child: RefreshIndicator(
+          onRefresh: () =>
+              ref.read(appStateProvider.notifier).syncFromBackend(),
+          child: notifications.isEmpty
+              ? ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const [
+                    SizedBox(height: 160),
+                    Center(child: Text('Belum ada notifikasi.')),
+                  ],
+                )
+              : ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  padding: const EdgeInsets.all(16),
+                  itemCount: notifications.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, idx) {
+                    final n = notifications[idx];
+                    return AppCard(
+                      borderColor:
+                          n.isRead ? null : DesignTokens.primaryLight,
+                      borderWidth: n.isRead ? 1 : 1.5,
+                      onTap: () {
+                        ref
+                            .read(appStateProvider.notifier)
+                            .markNotificationRead(n.id);
+                        if (n.deepLink != null) {
+                          _openDeepLink(context, n.deepLink!);
+                        }
+                      },
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -125,9 +154,10 @@ class NotificationScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
+        ),
       ),
     );
   }
