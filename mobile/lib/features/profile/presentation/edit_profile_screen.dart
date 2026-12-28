@@ -188,7 +188,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                       width: 96,
                                       height: 96,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Text(
+                                      errorBuilder: (_, _, _) => Text(
                                         initial,
                                         style: const TextStyle(
                                           fontSize: 36,

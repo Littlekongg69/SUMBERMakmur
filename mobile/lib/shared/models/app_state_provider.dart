@@ -263,6 +263,8 @@ class AppStateNotifier extends Notifier<AppState> {
 
   static String _avatarStorageKey(int userId) => 'auth_user_avatar_$userId';
 
+  UserProfileModel get currentUser => state.user;
+
   static Future<SavedAuthSession?> loadPersistedSession(
     SharedPreferences prefs,
   ) async {
