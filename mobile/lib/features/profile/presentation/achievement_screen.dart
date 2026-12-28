@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../shared/models/app_models.dart';
 import '../../../shared/models/app_state_provider.dart';
 import '../../../shared/widgets/sqlquest_widgets.dart';
+import '../../certificate/domain/certificate_model.dart';
+import '../../godot_battle/presentation/godot_battle_provider.dart';
 
 enum _AchievementFilter { all, unlocked, locked }
 
@@ -23,6 +26,12 @@ class _AchievementScreenState extends ConsumerState<AchievementScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(appStateProvider);
+    final battleHub = ref.watch(godotBattleHubProvider);
+    final certificates = buildCertificates(
+      modules: state.allModules,
+      battleHub: battleHub,
+    );
+    final unlockedCerts = certificates.where((c) => c.isUnlocked).length;
     final achievements = state.achievements;
     final total = achievements.length;
     final unlocked = state.unlockedBadgesCount;
@@ -82,6 +91,56 @@ class _AchievementScreenState extends ConsumerState<AchievementScreen> {
                     color: DesignTokens.xpRewardLight,
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Pintasan ke Sertifikat Penghargaan ByteBase
+            AppCard(
+              padding: const EdgeInsets.all(14),
+              borderColor: const Color(0xFFD5A631).withValues(alpha: 0.55),
+              child: InkWell(
+                onTap: () => context.push('/certificates'),
+                borderRadius: BorderRadius.circular(14),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFFD5A631).withValues(alpha: 0.16),
+                      ),
+                      child: const Icon(
+                        Icons.workspace_premium_rounded,
+                        color: Color(0xFFB7841E),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Sertifikat Penghargaan ByteBase',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            '$unlockedCerts / ${certificates.length} sertifikat terbuka · nama otomatis dari profil',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: Colors.grey),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 14),
