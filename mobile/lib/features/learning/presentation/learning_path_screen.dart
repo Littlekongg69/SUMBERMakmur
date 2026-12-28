@@ -270,6 +270,53 @@ class _LearningPathScreenState extends ConsumerState<LearningPathScreen> {
                                             : AppColors.slate600),
                                     fontWeight: FontWeight.w700,
                                   ),
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Learning Path Selector Pills
+                    SizedBox(
+                      height: 36,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: state.paths.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, idx) {
+                          final path = state.paths[idx];
+                          final selected = path.id == currentPath.id;
+                          final locked = state.isPathLocked(path);
+                          return InkWell(
+                            onTap: () =>
+                                setState(() => _selectedPathId = path.id),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? AppColors.brand500
+                                    : (isDark
+                                        ? DesignTokens.surfaceDark
+                                        : Colors.white),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: selected
+                                      ? AppColors.brand500
+                                      : (isDark
+                                          ? DesignTokens.borderDark
+                                          : AppColors.slate200),
                                 ),
                               ),
                             );
