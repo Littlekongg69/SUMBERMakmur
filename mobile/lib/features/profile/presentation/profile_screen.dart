@@ -216,7 +216,7 @@ class ProfileScreen extends ConsumerWidget {
                                       width: 68,
                                       height: 68,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Text(
+                                      errorBuilder: (_, _, _) => Text(
                                         user.fullName.isNotEmpty
                                             ? user.fullName[0].toUpperCase()
                                             : 'U',

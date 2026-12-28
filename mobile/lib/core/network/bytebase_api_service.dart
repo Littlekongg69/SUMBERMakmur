@@ -330,7 +330,7 @@ class ByteBaseApiService {
         'user_id': userId,
         'completed_levels': completedLevels,
         'max_unlocked_level': maxUnlockedLevel,
-        if (selectedLevel != null) 'selected_level': selectedLevel,
+        'selected_level': ?selectedLevel,
       },
     );
     return res.data ?? const {};
