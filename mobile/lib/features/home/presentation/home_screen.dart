@@ -1,208 +1,208 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../shared/models/app_models.dart';
 import '../../../shared/models/app_state_provider.dart';
 import '../../../shared/models/seed_data.dart';
 import '../../../shared/widgets/sqlquest_widgets.dart';
+import '../../godot_battle/presentation/godot_battle_provider.dart';
 
-/// Bagian 14 (Layar Beranda).
-///
-/// Urutan konten disusun berdasarkan prioritas pengguna:
-///   1. Status saya      -> Header, Kartu Sapaan (level, XP, streak)
-///   2. Aksi berikutnya  -> Lanjutkan Belajar (progress path + modul)
-///   3. Kebiasaan harian -> Tantangan Harian, Minggu Ini, Statistik Cepat
-///   4. Eksplorasi       -> Challenge Rekomendasi, Peringkat
+/// Layar Beranda yang clean, fokus, dan tersinkronisasi real-time dengan PostgreSQL:
+/// - Ringkasan Level, XP, Akurasi, Misi Harian & Peringkat dalam 1 Hero Card bersih
+/// - Streak Minggu Ini (Sen–Min) langsung dari tabel `weekly_activities`
+/// - Tantangan Harian (3 misi real dari `/api/missions/daily`)
+/// - Pintasan cepat Lanjutkan Belajar & Godot SQL Battle
+/// - Peringkat Global ringkas (Top 3)
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
-  static const double _sectionGap = 20;
-  static const double _itemGap = 12;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Otomatis refresh XP, Streak, & Tantangan Harian setiap kali battle baru selesai
+    ref.listen<GodotBattleHubState>(godotBattleHubProvider, (prev, next) {
+      if (prev != null &&
+          next.progress.totalBattles > prev.progress.totalBattles) {
+        ref.read(appStateProvider.notifier).syncFromBackend();
+      }
+    });
+
     final state = ref.watch(appStateProvider);
     final user = state.user;
     final strings = state.strings;
     final activePath = state.activePath;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final totalMods = activePath.modules.length;
-    final doneMods = activePath.completedModules;
-    final modPercent =
-    totalMods == 0 ? 0 : ((doneMods / totalMods) * 100).round();
-
-    final primaryMission = state.dailyMissions.firstWhere(
-          (m) => m.status != 'completed',
-      orElse: () => state.dailyMissions.first,
+    final nextModule = state.allModules.firstWhere(
+      (m) => m.status == 'in_progress' || m.status == 'available',
+      orElse: () => activePath.modules.first,
     );
 
-    final top3Leaderboard = SeedData.buildLeaderboard(
-      currentUser: user,
-      periodType: 'global',
-    ).take(3).toList();
+    final top3Leaderboard = (state.remoteLeaderboard.isNotEmpty
+            ? state.remoteLeaderboard
+            : SeedData.buildLeaderboard(
+                currentUser: user,
+                periodType: 'global',
+              ))
+        .take(3)
+        .toList();
 
-    final previewModules = activePath.modules.take(3).toList();
-    final recommendedChallenge = state.recommendedChallenge;
+    final godotHub = ref.watch(godotBattleHubProvider);
+    final nextGodotLevel = godotHub.levels.isNotEmpty
+        ? godotHub.levels.firstWhere(
+            (l) => l.unlocked && !l.completed,
+            orElse: () => godotHub.levels.first,
+          )
+        : null;
+
+    final now = DateTime.now();
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    final resetHours = midnight.difference(now).inHours;
+    final resetMins = midnight.difference(now).inMinutes % 60;
 
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: isDark
-              ? DesignTokens.darkPageGradient
-              : DesignTokens.lightPageGradient,
-        ),
-        child: SafeArea(
-          child: ScreenStateWrapper(
-            state: state.simulatedState,
-            emptyMessage: 'Belum ada aktivitas di Beranda.',
-            onRetry: () => ref
-                .read(appStateProvider.notifier)
-                .setSimulatedState(ScreenSimulatedState.normal),
+      backgroundColor: isDark ? DesignTokens.bgDark : AppColors.background,
+      body: SafeArea(
+        child: ScreenStateWrapper(
+          state: state.simulatedState,
+          emptyMessage: 'Belum ada aktivitas di Beranda.',
+          onRetry: () => ref
+              .read(appStateProvider.notifier)
+              .setSimulatedState(ScreenSimulatedState.normal),
+          child: RefreshIndicator(
+            onRefresh: () async {
+              await ref.read(appStateProvider.notifier).syncFromBackend();
+            },
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
               children: [
-                // 1. Header: judul, tagline, notifikasi, profil
-                _HomeHeader(
+                // 1. Clean Top Bar
+                _HomeTopBar(
                   title: strings.homeTab,
-                  tagline: strings.homeTagline,
-                  initial: user.fullName.isNotEmpty
-                      ? user.fullName[0].toUpperCase()
-                      : 'U',
+                  isConnected: state.isBackendConnected,
+                  showLoginButton: !state.isAuthenticated,
                   unreadCount: state.unreadNotificationCount,
+                  isDark: isDark,
+                  onLogin: () => context.push('/login'),
                   onNotifications: () => context.push('/notifications'),
                   onProfile: () => context.go('/profile'),
                 ),
                 const SizedBox(height: 16),
 
-                // FR-AUTH-02: pengingat verifikasi email
+                // Email verification reminder (FR-AUTH-02)
                 if (!user.emailVerified) ...[
                   _EmailVerifyBanner(
                     onVerify: () => ref
                         .read(appStateProvider.notifier)
                         .verifyEmailNow(),
                   ),
-                  const SizedBox(height: _itemGap),
+                  const SizedBox(height: 14),
                 ],
 
-                // 2. Kartu Sapaan: satu-satunya elemen yang dibuat "menonjol"
-                _HeroCard(
-                  greeting: strings.greeting(user.fullName.split(' ').first),
-                  levelLabel: 'Level ${user.level} · ${user.levelTitle}',
-                  streakDays: user.currentStreak,
-                  levelProgress: user.levelProgress,
-                  xpLeftLabel: 'XP Level ${user.level}',
-                  xpRightLabel: '${user.totalXp} / ${user.xpForNextLevel} XP',
-                  remainingLabel: strings.xpToNextLevel(
-                    user.xpRemainingToNextLevel,
-                    user.level + 1,
+                // 2. Unified Hero Card (Greeting, Level/XP Bar, & 3 Key Metrics)
+                _CleanHeroCard(
+                  greeting: strings.greeting(
+                    user.fullName.trim().isNotEmpty
+                        ? user.fullName.trim().split(RegExp(r'\s+')).first
+                        : 'Teman',
                   ),
+                  roleTitle: user.levelTitle,
+                  levelLabel: 'Level ${user.level}',
+                  xpLabel: '${user.totalXp} / ${user.xpForNextLevel} XP',
+                  progress: user.levelProgress,
+                  accuracyPercent: state.accuracyPercent,
+                  missionsDone: state.completedDailyMissionsCount,
+                  missionsTotal: state.dailyMissions.length,
+                  rankGlobal: user.rankGlobal,
+                  isDark: isDark,
                 ),
-                const SizedBox(height: _sectionGap),
+                const SizedBox(height: 16),
 
-                // 3 + 7. Lanjutkan Belajar: progress path + modul
-                _SectionHeader(
-                  title: strings.continueLearning,
-                  actionLabel: strings.seeAll,
-                  onAction: () => context.go('/learn'),
-                ),
-                const SizedBox(height: 8),
-                _LearningProgressCard(
-                  title: strings.learningProgress,
-                  pathTitle: activePath.title,
-                  summary: '$doneMods dari $totalMods modul selesai',
-                  percent: modPercent,
-                  progress: totalMods == 0 ? 0 : doneMods / totalMods,
-                  coursesLabel: strings.coursesStat,
-                  coursesValue: '${state.paths.length} Path',
-                  badgesLabel: strings.badgesStat,
-                  badgesValue:
-                  '${state.unlockedBadgesCount}/${state.achievements.length}',
-                ),
-                const SizedBox(height: _itemGap),
-                ...previewModules.map((mod) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: ModuleCard(
-                      module: mod,
-                      onTap: () {
-                        if (mod.status == 'locked') {
-                          _showLockedModuleBottomSheet(context, mod);
-                        } else {
-                          context.push(
-                            '/lessons/${mod.activeOrFirstLesson.id}',
-                          );
-                        }
-                      },
-                    ),
-                  );
-                }),
-                const SizedBox(height: 10),
-
-                // 4. Tantangan Harian
-                MissionBanner(
-                  mission: primaryMission,
-                  onTap: () => context.push('/missions'),
-                ),
-                const SizedBox(height: _itemGap),
-
-                // 5. Minggu Ini
+                // 3. Weekly Streak Card (Real data from PostgreSQL weekly_activities)
                 WeekStreakRow(
                   activeDays: user.weekActiveDays,
                   currentStreak: user.currentStreak,
+                  longestStreak: user.longestStreak,
                 ),
-                const SizedBox(height: _itemGap),
+                const SizedBox(height: 16),
 
-                // 6. Statistik Cepat
-                Row(
-                  children: [
-                    Expanded(
-                      child: StatTile(
-                        label: strings.accuracy30d,
-                        value: '${state.accuracyPercent}%',
-                        icon: Icons.track_changes_rounded,
-                        accentColor: DesignTokens.successLight,
-                      ),
-                    ),
-                    const SizedBox(width: _itemGap),
-                    Expanded(
-                      child: StatTile(
-                        label: strings.missionsDone30d,
-                        value:
-                        '${state.completedDailyMissionsCount}/${state.dailyMissions.length}',
-                        icon: Icons.task_alt_rounded,
-                        accentColor: DesignTokens.primaryLight,
-                      ),
-                    ),
-                  ],
+                // 4. Tantangan Harian (Real 3 Daily Missions from PostgreSQL)
+                _DailyMissionsCard(
+                  missions: state.dailyMissions,
+                  resetLabel: '${resetHours}j ${resetMins}m',
+                  isDark: isDark,
+                  onOpenAll: () => context.push('/missions'),
                 ),
-                const SizedBox(height: _sectionGap),
+                const SizedBox(height: 20),
 
-                // 8. Challenge Rekomendasi
-                _SectionHeader(title: strings.recommendedChallenge),
-                const SizedBox(height: 8),
-                _RecommendedChallengeCard(
-                  difficulty: recommendedChallenge.difficulty,
-                  xpReward: recommendedChallenge.xpReward,
-                  title: recommendedChallenge.title,
-                  description: recommendedChallenge.description,
-                  onStart: () => context
-                      .push('/game/challenges/${recommendedChallenge.id}'),
+                // 5. Lanjutkan Aktivitas (1 Modul Belajar + 1 Level Godot Battle)
+                _SectionHeader(
+                  title: 'Lanjutkan',
+                  actionLabel: 'Semua Materi',
+                  isDark: isDark,
+                  onAction: () => context.go('/learn'),
                 ),
-                const SizedBox(height: _sectionGap),
+                const SizedBox(height: 10),
+                _CompactActivityTile(
+                  icon: Icons.menu_book_rounded,
+                  iconBg: isDark
+                      ? AppColors.brand500.withValues(alpha: 0.18)
+                      : AppColors.brand50,
+                  iconColor: AppColors.brand600,
+                  eyebrow:
+                      'MODUL ${nextModule.position.toString().padLeft(2, '0')} · ${state.totalCompletedModules}/${state.totalModulesCount} SELESAI',
+                  title: nextModule.title,
+                  subtitle:
+                      '${nextModule.estimatedMinutes} menit · ${nextModule.progressPercent}% selesai',
+                  isDark: isDark,
+                  onTap: () {
+                    if (nextModule.status == 'locked') {
+                      _showLockedModuleBottomSheet(context, nextModule);
+                    } else {
+                      context
+                          .push('/lessons/${nextModule.activeOrFirstLesson.id}');
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                _CompactActivityTile(
+                  icon: Icons.sports_esports_rounded,
+                  iconBg: isDark
+                      ? AppColors.indigo500.withValues(alpha: 0.2)
+                      : AppColors.indigo50,
+                  iconColor: AppColors.indigo600,
+                  eyebrow: 'GODOT SQL BATTLE',
+                  title: nextGodotLevel != null
+                      ? 'Level ${nextGodotLevel.id} · ${nextGodotLevel.title}'
+                      : 'Level 1 · Final Selection',
+                  subtitle: nextGodotLevel != null
+                      ? 'Boss: ${nextGodotLevel.enemyName} · +${nextGodotLevel.xpReward} XP'
+                      : 'Kalahkan 10 Boss Iblis dengan SQL',
+                  isDark: isDark,
+                  onTap: () => context.push(
+                    '/game/godot-battle/${nextGodotLevel?.id ?? 1}',
+                  ),
+                ),
+                const SizedBox(height: 20),
 
-                // 9. Peringkat
+                // 6. Peringkat Ringkas (Top 3 + Posisi User)
                 _SectionHeader(
                   title: strings.currentRanking,
-                  actionLabel: 'Buka Leaderboard',
+                  actionLabel: 'Leaderboard',
+                  isDark: isDark,
                   onAction: () => context.push('/leaderboard'),
                 ),
-                const SizedBox(height: 8),
-                _RankingCard(
+                const SizedBox(height: 10),
+                _CompactRankingCard(
                   myRank: user.rankGlobal,
                   myXp: user.totalXp,
                   entries: top3Leaderboard,
+                  isDark: isDark,
                   onTap: () => context.push('/leaderboard'),
                 ),
               ],
@@ -216,9 +216,12 @@ class HomeScreen extends ConsumerWidget {
   void _showLockedModuleBottomSheet(BuildContext context, ModuleModel mod) {
     showModalBottomSheet(
       context: context,
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? DesignTokens.surfaceDark
+          : Colors.white,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -228,18 +231,12 @@ class HomeScreen extends ConsumerWidget {
           children: [
             Row(
               children: [
-                const Icon(
-                  Icons.lock_rounded,
-                  color: DesignTokens.xpRewardLight,
-                ),
+                const Icon(Icons.lock_rounded, color: AppColors.amber500),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '${mod.worldLabel}: ${mod.title} terkunci',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: AppTypography.headingMd,
                   ),
                 ),
               ],
@@ -247,12 +244,12 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             Text(
               'Syarat pembukaan: selesaikan seluruh lesson wajib pada modul prasyarat "${mod.prerequisiteModuleTitle ?? 'modul sebelumnya'}" terlebih dahulu.',
-              style: const TextStyle(fontSize: 14, height: 1.4),
+              style: AppTypography.bodyDefault.copyWith(height: 1.4),
             ),
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: ElevatedButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Mengerti'),
               ),
@@ -265,29 +262,26 @@ class HomeScreen extends ConsumerWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Clean Top Bar
 // ---------------------------------------------------------------------------
 
-Color _mutedText(BuildContext context) =>
-    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
-
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
-
-class _HomeHeader extends StatelessWidget {
+class _HomeTopBar extends StatelessWidget {
   final String title;
-  final String tagline;
-  final String initial;
+  final bool isConnected;
+  final bool showLoginButton;
   final int unreadCount;
+  final bool isDark;
+  final VoidCallback onLogin;
   final VoidCallback onNotifications;
   final VoidCallback onProfile;
 
-  const _HomeHeader({
+  const _HomeTopBar({
     required this.title,
-    required this.tagline,
-    required this.initial,
+    required this.isConnected,
+    required this.showLoginButton,
     required this.unreadCount,
+    required this.isDark,
+    required this.onLogin,
     required this.onNotifications,
     required this.onProfile,
   });
@@ -297,66 +291,129 @@ class _HomeHeader extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
+                style: AppTypography.largeTitle.copyWith(
+                  fontSize: 24,
+                  color: isDark
+                      ? DesignTokens.textPrimaryDark
+                      : AppColors.slate900,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                tagline,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: _mutedText(context)),
+              const SizedBox(width: 8),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color:
+                      isConnected ? AppColors.emerald500 : AppColors.slate300,
+                  shape: BoxShape.circle,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Badge(
-          isLabelVisible: unreadCount > 0,
-          backgroundColor: DesignTokens.errorLight,
-          label: Text(unreadCount > 9 ? '9+' : '$unreadCount'),
-          child: IconButton.filledTonal(
-            tooltip: 'Notifikasi',
-            onPressed: onNotifications,
-            icon: const Icon(Icons.notifications_none_rounded),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Semantics(
-          button: true,
-          label: 'Buka profil',
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onProfile,
-            child: CircleAvatar(
-              radius: 22,
-              backgroundColor: DesignTokens.primaryLight,
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
+        if (showLoginButton) ...[
+          InkWell(
+            onTap: onLogin,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.brand500.withValues(alpha: 0.16)
+                    : AppColors.brand50,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: isDark
+                      ? AppColors.brand500.withValues(alpha: 0.35)
+                      : AppColors.brand200,
                 ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.login_rounded,
+                    size: 15,
+                    color: AppColors.brand600,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Login',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.brand600,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
+        ],
+        const SizedBox(width: 8),
+        Badge(
+          isLabelVisible: unreadCount > 0,
+          backgroundColor: AppColors.rose500,
+          label: Text(unreadCount > 9 ? '9+' : '$unreadCount'),
+          child: _CircleIconBtn(
+            icon: Icons.notifications_none_rounded,
+            isDark: isDark,
+            onTap: onNotifications,
+          ),
+        ),
+        const SizedBox(width: 8),
+        _CircleIconBtn(
+          icon: Icons.person_outline_rounded,
+          isDark: isDark,
+          onTap: onProfile,
         ),
       ],
     );
   }
 }
 
+class _CircleIconBtn extends StatelessWidget {
+  final IconData icon;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _CircleIconBtn({
+    required this.icon,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: isDark ? DesignTokens.surfaceDark : Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: isDark ? DesignTokens.borderDark : AppColors.slate200,
+          ),
+        ),
+        child: Icon(
+          icon,
+          color: isDark ? DesignTokens.textSecondaryDark : AppColors.slate600,
+          size: 20,
+        ),
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
-// Banner verifikasi email
+// Email Verification Reminder Banner
 // ---------------------------------------------------------------------------
 
 class _EmailVerifyBanner extends StatelessWidget {
@@ -366,22 +423,23 @@ class _EmailVerifyBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      borderColor: DesignTokens.xpRewardLight,
+      borderColor: AppColors.amber200,
+      borderRadius: 16,
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
       child: Row(
         children: [
           const Icon(
             Icons.mark_email_unread_outlined,
-            color: DesignTokens.xpRewardLight,
+            color: AppColors.amber500,
+            size: 20,
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Text(
               'Verifikasi email agar namamu tampil di Leaderboard.',
-              style: TextStyle(
-                fontSize: 13,
+              style: AppTypography.caption.copyWith(
                 fontWeight: FontWeight.w600,
-                height: 1.3,
+                color: AppColors.slate700,
               ),
             ),
           ),
@@ -393,38 +451,43 @@ class _EmailVerifyBanner extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Kartu sapaan
+// Unified Clean Hero Card
 // ---------------------------------------------------------------------------
 
-class _HeroCard extends StatelessWidget {
+class _CleanHeroCard extends StatelessWidget {
   final String greeting;
+  final String roleTitle;
   final String levelLabel;
-  final int streakDays;
-  final double levelProgress;
-  final String xpLeftLabel;
-  final String xpRightLabel;
-  final String remainingLabel;
+  final String xpLabel;
+  final double progress;
+  final int accuracyPercent;
+  final int missionsDone;
+  final int missionsTotal;
+  final int rankGlobal;
+  final bool isDark;
 
-  const _HeroCard({
+  const _CleanHeroCard({
     required this.greeting,
+    required this.roleTitle,
     required this.levelLabel,
-    required this.streakDays,
-    required this.levelProgress,
-    required this.xpLeftLabel,
-    required this.xpRightLabel,
-    required this.remainingLabel,
+    required this.xpLabel,
+    required this.progress,
+    required this.accuracyPercent,
+    required this.missionsDone,
+    required this.missionsTotal,
+    required this.rankGlobal,
+    required this.isDark,
   });
 
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      gradient: DesignTokens.heroCardGradient,
       padding: const EdgeInsets.all(20),
+      borderRadius: 22,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
@@ -434,55 +497,108 @@ class _HeroCard extends StatelessWidget {
                       greeting,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        height: 1.15,
+                      style: AppTypography.headingLg.copyWith(
+                        fontSize: 20,
+                        color: isDark
+                            ? DesignTokens.textPrimaryDark
+                            : AppColors.slate900,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        levelLabel,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
+                    const SizedBox(height: 2),
+                    Text(
+                      roleTitle,
+                      style: AppTypography.caption.copyWith(
+                        color: isDark
+                            ? DesignTokens.textSecondaryDark
+                            : AppColors.slate500,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              StreakChip(streakDays: streakDays, inverted: true),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.brand500.withValues(alpha: 0.18)
+                      : AppColors.brand50,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  levelLabel,
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.brand600,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 22),
-          XpProgressBar(
-            progress: levelProgress,
-            leftLabel: xpLeftLabel,
-            rightLabel: xpRightLabel,
-            color: DesignTokens.xpRewardDark,
-            trackColor: Colors.white.withValues(alpha: 0.22),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Progress XP',
+                style: AppTypography.caption.copyWith(
+                  color: isDark
+                      ? DesignTokens.textSecondaryDark
+                      : AppColors.slate500,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                xpLabel,
+                style: AppTypography.caption.copyWith(
+                  color: isDark
+                      ? DesignTokens.textPrimaryDark
+                      : AppColors.slate700,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            remainingLabel,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: Colors.white.withValues(alpha: 0.9),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress.clamp(0.0, 1.0),
+              minHeight: 8,
+              backgroundColor:
+                  isDark ? DesignTokens.borderDark : AppColors.slate100,
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                AppColors.brand500,
+              ),
             ),
+          ),
+          const SizedBox(height: 16),
+          Divider(
+            height: 1,
+            color: isDark ? DesignTokens.borderDark : AppColors.slate100,
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _HeroMetric(
+                label: 'Akurasi',
+                value: '$accuracyPercent%',
+                isDark: isDark,
+              ),
+              _MetricDivider(isDark: isDark),
+              _HeroMetric(
+                label: 'Misi Harian',
+                value: '$missionsDone/$missionsTotal',
+                isDark: isDark,
+              ),
+              _MetricDivider(isDark: isDark),
+              _HeroMetric(
+                label: 'Peringkat',
+                value: '#$rankGlobal',
+                isDark: isDark,
+              ),
+            ],
           ),
         ],
       ),
@@ -490,184 +606,262 @@ class _HeroCard extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Judul section
-// ---------------------------------------------------------------------------
+class _HeroMetric extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isDark;
 
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  const _SectionHeader({required this.title, this.actionLabel, this.onAction});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-          ),
-          if (actionLabel != null)
-            TextButton(onPressed: onAction, child: Text(actionLabel!)),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Progress belajar (ringkas)
-// ---------------------------------------------------------------------------
-
-class _LearningProgressCard extends StatelessWidget {
-  final String title;
-  final String pathTitle;
-  final String summary;
-  final int percent;
-  final double progress;
-  final String coursesLabel;
-  final String coursesValue;
-  final String badgesLabel;
-  final String badgesValue;
-
-  const _LearningProgressCard({
-    required this.title,
-    required this.pathTitle,
-    required this.summary,
-    required this.percent,
-    required this.progress,
-    required this.coursesLabel,
-    required this.coursesValue,
-    required this.badgesLabel,
-    required this.badgesValue,
+  const _HeroMetric({
+    required this.label,
+    required this.value,
+    required this.isDark,
   });
 
   @override
   Widget build(BuildContext context) {
-    final divider = Theme.of(context).dividerColor.withValues(alpha: 0.5);
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: AppTypography.headingMd.copyWith(
+              fontSize: 16,
+              color: isDark ? DesignTokens.textPrimaryDark : AppColors.slate800,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: AppTypography.caption.copyWith(
+              fontSize: 11,
+              color: isDark
+                  ? DesignTokens.textSecondaryDark
+                  : AppColors.slate400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricDivider extends StatelessWidget {
+  final bool isDark;
+  const _MetricDivider({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 26,
+      color: isDark ? DesignTokens.borderDark : AppColors.slate100,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Real Daily Missions Card (3 Missions from PostgreSQL)
+// ---------------------------------------------------------------------------
+
+class _DailyMissionsCard extends StatelessWidget {
+  final List<DailyMissionModel> missions;
+  final String resetLabel;
+  final bool isDark;
+  final VoidCallback onOpenAll;
+
+  const _DailyMissionsCard({
+    required this.missions,
+    required this.resetLabel,
+    required this.isDark,
+    required this.onOpenAll,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final doneCount = missions.where((m) => m.status == 'completed').length;
+    final allDone = missions.isNotEmpty && doneCount == missions.length;
 
     return AppCard(
-      padding: const EdgeInsets.all(16),
+      onTap: onOpenAll,
+      padding: const EdgeInsets.all(18),
+      borderRadius: 20,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      pathTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                      'Tantangan Harian',
+                      style: AppTypography.headingMd.copyWith(
+                        fontSize: 15,
+                        color: isDark
+                            ? DesignTokens.textPrimaryDark
+                            : AppColors.slate800,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$title · $summary',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: _mutedText(context),
+                      allDone
+                          ? 'Semua selesai · Bonus +30 XP diklaim'
+                          : '$doneCount/${missions.length} selesai · Reset $resetLabel',
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 11.5,
+                        color: allDone
+                            ? AppColors.emerald600
+                            : (isDark
+                                ? DesignTokens.textSecondaryDark
+                                : AppColors.slate500),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
               Text(
-                '$percent%',
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: DesignTokens.primaryLight,
+                'Detail',
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.brand600,
+                  fontWeight: FontWeight.w700,
                 ),
+              ),
+              const SizedBox(width: 2),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: AppColors.brand600,
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          XpProgressBar(progress: progress, color: DesignTokens.primaryLight),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _InlineStat(
-                  icon: Icons.school_rounded,
-                  color: DesignTokens.primaryLight,
-                  value: coursesValue,
-                  label: coursesLabel,
+          if (missions.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            ...missions.take(3).map((m) {
+              final done = m.status == 'completed';
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      done
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 18,
+                      color: done ? AppColors.emerald500 : AppColors.slate300,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            m.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.bodySm.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              decoration: done
+                                  ? TextDecoration.lineThrough
+                                  : TextDecoration.none,
+                              color: done
+                                  ? AppColors.slate400
+                                  : (isDark
+                                      ? DesignTokens.textPrimaryDark
+                                      : AppColors.slate700),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: m.progressRatio,
+                              minHeight: 4,
+                              backgroundColor: isDark
+                                  ? DesignTokens.borderDark
+                                  : AppColors.slate100,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                done
+                                    ? AppColors.emerald500
+                                    : AppColors.brand500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '${m.progress}/${m.target}',
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: done ? AppColors.emerald600 : AppColors.slate500,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Container(width: 1, height: 32, color: divider),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _InlineStat(
-                  icon: Icons.emoji_events_rounded,
-                  color: DesignTokens.xpRewardLight,
-                  value: badgesValue,
-                  label: badgesLabel,
-                ),
-              ),
-            ],
-          ),
+              );
+            }),
+          ],
         ],
       ),
     );
   }
 }
 
-class _InlineStat extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String value;
-  final String label;
+// ---------------------------------------------------------------------------
+// Section Header & Compact Activity Tile
+// ---------------------------------------------------------------------------
 
-  const _InlineStat({
-    required this.icon,
-    required this.color,
-    required this.value,
-    required this.label,
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final String actionLabel;
+  final bool isDark;
+  final VoidCallback onAction;
+
+  const _SectionHeader({
+    required this.title,
+    required this.actionLabel,
+    required this.isDark,
+    required this.onAction,
   });
 
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Icon(icon, color: color, size: 22),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
+        Text(
+          title,
+          style: AppTypography.headingMd.copyWith(
+            fontSize: 16,
+            color: isDark ? DesignTokens.textPrimaryDark : AppColors.slate800,
+          ),
+        ),
+        InkWell(
+          onTap: onAction,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Row(
+              children: [
+                Text(
+                  actionLabel,
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.brand600,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, color: _mutedText(context)),
-              ),
-            ],
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 14,
+                  color: AppColors.brand600,
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -675,90 +869,92 @@ class _InlineStat extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Challenge rekomendasi
-// ---------------------------------------------------------------------------
-
-class _RecommendedChallengeCard extends StatelessWidget {
-  final String difficulty;
-  final int xpReward;
+class _CompactActivityTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String eyebrow;
   final String title;
-  final String description;
-  final VoidCallback onStart;
+  final String subtitle;
+  final bool isDark;
+  final VoidCallback onTap;
 
-  const _RecommendedChallengeCard({
-    required this.difficulty,
-    required this.xpReward,
+  const _CompactActivityTile({
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.eyebrow,
     required this.title,
-    required this.description,
-    required this.onStart,
+    required this.subtitle,
+    required this.isDark,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      onTap: onStart,
-      borderColor: DesignTokens.primaryLight.withValues(alpha: 0.35),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      borderRadius: 18,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: DesignTokens.primaryLight.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.extension_rounded,
-                  color: DesignTokens.primaryLight,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    StatusPill(
-                      label: difficulty,
-                      color: DesignTokens.primaryLight,
-                    ),
-                    StatusPill(
-                      label: '+$xpReward XP',
-                      color: DesignTokens.xpRewardLight,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
           ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.35,
-              color: _mutedText(context),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  eyebrow,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.caption.copyWith(
+                    fontSize: 10,
+                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w800,
+                    color: iconColor,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.headingMd.copyWith(
+                    fontSize: 14.5,
+                    color: isDark
+                        ? DesignTokens.textPrimaryDark
+                        : AppColors.slate800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.caption.copyWith(
+                    fontSize: 11.5,
+                    color: isDark
+                        ? DesignTokens.textSecondaryDark
+                        : AppColors.slate500,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: onStart,
-              child: const Text('Mulai challenge'),
-            ),
+          const SizedBox(width: 6),
+          const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.slate400,
+            size: 20,
           ),
         ],
       ),
@@ -767,36 +963,34 @@ class _RecommendedChallengeCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Peringkat
+// Compact Ranking Card
 // ---------------------------------------------------------------------------
 
-class _RankingCard extends StatelessWidget {
+class _CompactRankingCard extends StatelessWidget {
   final int myRank;
   final int myXp;
   final List<LeaderboardEntryModel> entries;
+  final bool isDark;
   final VoidCallback onTap;
 
-  const _RankingCard({
+  const _CompactRankingCard({
     required this.myRank,
     required this.myXp,
     required this.entries,
+    required this.isDark,
     required this.onTap,
   });
-
-  static const _gold = Color(0xFFD97706);
-  static const _silver = Color(0xFF94A3B8);
-  static const _bronze = Color(0xFFB45309);
 
   Color _medalColor(int rank) {
     switch (rank) {
       case 1:
-        return _gold;
+        return AppColors.amber500;
       case 2:
-        return _silver;
+        return AppColors.slate400;
       case 3:
-        return _bronze;
+        return AppColors.amber600;
       default:
-        return DesignTokens.primaryLight;
+        return AppColors.brand500;
     }
   }
 
@@ -805,89 +999,83 @@ class _RankingCard extends StatelessWidget {
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(16),
+      borderRadius: 18,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Posisi kamu',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: _mutedText(context),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '#$myRank',
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: DesignTokens.primaryLight,
-                        height: 1.1,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              StatusPill(
-                label: '$myXp XP',
-                color: DesignTokens.xpRewardLight,
-              ),
-            ],
-          ),
-          const Divider(height: 24),
           ...entries.map((entry) {
-            final color = _medalColor(entry.rank);
             return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 children: [
                   Container(
-                    width: 28,
-                    height: 28,
-                    alignment: Alignment.center,
+                    width: 24,
+                    height: 24,
                     decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
+                      color: _medalColor(entry.rank).withValues(alpha: 0.14),
                       shape: BoxShape.circle,
                     ),
+                    alignment: Alignment.center,
                     child: Text(
                       '${entry.rank}',
-                      style: TextStyle(
-                        fontSize: 13,
+                      style: AppTypography.caption.copyWith(
+                        color: _medalColor(entry.rank),
                         fontWeight: FontWeight.w800,
-                        color: color,
+                        fontSize: 11,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '@${entry.username}',
+                      entry.fullName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                      style: AppTypography.bodySm.copyWith(
+                        fontWeight: entry.isCurrentUser
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: isDark
+                            ? DesignTokens.textPrimaryDark
+                            : AppColors.slate700,
                       ),
                     ),
                   ),
                   Text(
-                    'Lv.${entry.level} · ${entry.xp} XP',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: _mutedText(context),
+                    '${entry.xp} XP',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.brand600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
               ),
             );
           }),
+          Divider(
+            height: 18,
+            color: isDark ? DesignTokens.borderDark : AppColors.slate100,
+          ),
+          Row(
+            children: [
+              Text(
+                'Posisimu: #$myRank',
+                style: AppTypography.caption.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: isDark
+                      ? DesignTokens.textPrimaryDark
+                      : AppColors.slate800,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '$myXp XP',
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.slate500,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
