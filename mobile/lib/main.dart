@@ -1,15 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'core/constants/app_constants.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'shared/models/app_state_provider.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final savedSession = await AppStateNotifier.loadPersistedSession(
+    await SharedPreferences.getInstance(),
+  );
   runApp(
-    const ProviderScope(
-      child: SqlQuestApp(),
+    ProviderScope(
+      overrides: [
+        if (savedSession != null)
+          savedAuthSessionProvider.overrideWithValue(savedSession),
+      ],
+      child: const SqlQuestApp(),
     ),
   );
 }
