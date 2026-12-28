@@ -92,7 +92,7 @@ class HomeScreen extends ConsumerWidget {
                   onNotifications: () => context.push('/notifications'),
                   onProfile: () => context.go('/profile'),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 // Email verification reminder (FR-AUTH-02)
                 if (!user.emailVerified) ...[
@@ -205,7 +205,6 @@ class HomeScreen extends ConsumerWidget {
                   isDark: isDark,
                   onTap: () => context.push('/leaderboard'),
                 ),
-                const SizedBox(height: 24),
               ],
             ),
           ),
@@ -290,7 +289,6 @@ class _HomeTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
           child: Row(
@@ -303,24 +301,6 @@ class _HomeTopBar extends StatelessWidget {
                       ? DesignTokens.textPrimaryDark
                       : AppColors.slate900,
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 6,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: AppColors.brand400,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'LEARN • PLAY • BUILD',
-              style: AppTypography.caption.copyWith(
-                color: AppColors.brand600.withValues(alpha: 0.85),
-                letterSpacing: 1.5,
-                fontWeight: FontWeight.w700,
               ),
               const SizedBox(width: 8),
               Container(
@@ -706,6 +686,7 @@ class _DailyMissionsCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       borderRadius: 20,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -736,28 +717,8 @@ class _DailyMissionsCard extends StatelessWidget {
                                 : AppColors.slate500),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: AppTypography.headingMd.copyWith(
-                          color: isDark
-                              ? DesignTokens.textPrimaryDark
-                              : AppColors.slate800,
-                        ),
-                      ),
-                      Text(
-                        summary,
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.slate400,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
               Text(
                 'Detail',
@@ -848,6 +809,7 @@ class _DailyMissionsCard extends StatelessWidget {
       ),
     );
   }
+}
 
 // ---------------------------------------------------------------------------
 // Section Header & Compact Activity Tile
@@ -902,46 +864,7 @@ class _SectionHeader extends StatelessWidget {
             ),
           ),
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: isDark ? bg.withValues(alpha: 0.25) : bg,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.center,
-              child: Text(emoji, style: const TextStyle(fontSize: 15)),
-            ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    count,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodyDefault.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: isDark
-                          ? DesignTokens.textPrimaryDark
-                          : AppColors.slate800,
-                    ),
-                  ),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.caption.copyWith(fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }
