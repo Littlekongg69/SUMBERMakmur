@@ -22,17 +22,28 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(appStateProvider);
-    final entries = SeedData.buildLeaderboard(
-      currentUser: state.user,
-      periodType: _periodType,
-    );
+    final entries = state.remoteLeaderboard.isNotEmpty
+        ? state.remoteLeaderboard
+        : SeedData.buildLeaderboard(
+            currentUser: state.user,
+            periodType: _periodType,
+          );
     final myEntry = entries.firstWhere(
       (e) => e.isCurrentUser,
       orElse: () => entries.first,
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Peringkat (Leaderboard)')),
+      appBar: AppBar(
+        title: const Text('Peringkat (Leaderboard)'),
+        actions: [
+          IconButton(
+            tooltip: 'Sync dari PostgreSQL',
+            icon: const Icon(Icons.sync_rounded),
+            onPressed: () => ref.read(appStateProvider.notifier).syncFromBackend(),
+          ),
+        ],
+      ),
       body: ScreenStateWrapper(
         state: state.simulatedState,
         emptyMessage: 'Belum ada data peringkat.',
