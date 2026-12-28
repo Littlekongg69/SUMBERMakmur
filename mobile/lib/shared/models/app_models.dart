@@ -77,6 +77,7 @@ class UserProfileModel {
     String? username,
     String? fullName,
     String? avatarUrl,
+    bool clearAvatarUrl = false,
     bool? emailVerified,
     String? status,
     String? role,
@@ -94,13 +95,14 @@ class UserProfileModel {
     int? dailyGoalMinutes,
     String? reminderTime,
     DateTime? lastActivityDate,
+    bool clearLastActivityDate = false,
   }) {
     return UserProfileModel(
       id: id ?? this.id,
       email: email ?? this.email,
       username: username ?? this.username,
       fullName: fullName ?? this.fullName,
-      avatarUrl: avatarUrl ?? this.avatarUrl,
+      avatarUrl: clearAvatarUrl ? null : (avatarUrl ?? this.avatarUrl),
       emailVerified: emailVerified ?? this.emailVerified,
       status: status ?? this.status,
       role: role ?? this.role,
@@ -118,7 +120,8 @@ class UserProfileModel {
       recommendedPathId: recommendedPathId ?? this.recommendedPathId,
       dailyGoalMinutes: dailyGoalMinutes ?? this.dailyGoalMinutes,
       reminderTime: reminderTime ?? this.reminderTime,
-      lastActivityDate: lastActivityDate ?? this.lastActivityDate,
+      lastActivityDate:
+          clearLastActivityDate ? null : (lastActivityDate ?? this.lastActivityDate),
     );
   }
 }
@@ -189,6 +192,14 @@ class LessonModel {
   });
 
   LessonModel copyWith({
+    String? title,
+    String? description,
+    String? contentMarkdown,
+    List<String>? codeExamples,
+    String? practicePrompt,
+    String? starterQuery,
+    int? estimatedMinutes,
+    int? xpReward,
     String? status,
     bool? hasExecutedQuery,
     bool? hasPassedQuiz,
@@ -199,15 +210,15 @@ class LessonModel {
       moduleId: moduleId,
       pathId: pathId,
       position: position,
-      title: title,
-      description: description,
-      contentMarkdown: contentMarkdown,
-      codeExamples: codeExamples,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      contentMarkdown: contentMarkdown ?? this.contentMarkdown,
+      codeExamples: codeExamples ?? this.codeExamples,
       difficulty: difficulty,
-      estimatedMinutes: estimatedMinutes,
-      xpReward: xpReward,
-      practicePrompt: practicePrompt,
-      starterQuery: starterQuery,
+      estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
+      xpReward: xpReward ?? this.xpReward,
+      practicePrompt: practicePrompt ?? this.practicePrompt,
+      starterQuery: starterQuery ?? this.starterQuery,
       referenceQuery: referenceQuery,
       sandboxTables: sandboxTables,
       expectedColumns: expectedColumns,
@@ -270,14 +281,19 @@ class ModuleModel {
     );
   }
 
-  ModuleModel copyWith({List<LessonModel>? lessons}) {
+  ModuleModel copyWith({
+    String? title,
+    String? description,
+    int? estimatedMinutes,
+    List<LessonModel>? lessons,
+  }) {
     return ModuleModel(
       id: id,
       pathId: pathId,
       position: position,
-      title: title,
-      description: description,
-      estimatedMinutes: estimatedMinutes,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
       prerequisiteModuleTitle: prerequisiteModuleTitle,
       lessons: lessons ?? this.lessons,
     );

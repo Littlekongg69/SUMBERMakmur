@@ -3,7 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlquest/core/constants/app_constants.dart';
 import 'package:sqlquest/core/utils/sql_sandbox_engine.dart';
 import 'package:sqlquest/main.dart';
+import 'package:sqlquest/shared/models/app_state_provider.dart';
 import 'package:sqlquest/shared/models/seed_data.dart';
+
+class _AuthenticatedAppStateNotifier extends AppStateNotifier {
+  @override
+  AppState build() => super.build().copyWith(isAuthenticated: true);
+}
 
 void main() {
   group('PRD Bagian 21: XP & Level Formula Tests (AC-12)', () {
@@ -164,11 +170,27 @@ void main() {
       expect(challenges.length, greaterThanOrEqualTo(20));
     });
 
-    testWidgets('Renders Home (Beranda) and 4 Bottom Navigation tabs (MOB-01)',
+    testWidgets('Shows Login screen first when unauthenticated',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: SqlQuestApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Masuk Sekarang'), findsOneWidget);
+      expect(find.text('Beranda'), findsNothing);
+    });
+
+    testWidgets('Renders Home (Beranda) and 4 Bottom Navigation tabs (MOB-01)',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appStateProvider.overrideWith(_AuthenticatedAppStateNotifier.new),
+          ],
+          child: const SqlQuestApp(),
         ),
       );
       await tester.pumpAndSettle();
