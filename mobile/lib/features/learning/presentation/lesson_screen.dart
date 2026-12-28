@@ -194,10 +194,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
         const SizedBox(height: 16),
         AppCard(
           padding: const EdgeInsets.all(18),
-          child: Text(
-            lesson.contentMarkdown.trim(),
-            style: const TextStyle(fontSize: 15, height: 1.6),
-          ),
+          child: _LessonMarkdownBody(markdown: lesson.contentMarkdown.trim()),
         ),
         if (lesson.codeExamples.isNotEmpty) ...[
           const SizedBox(height: 20),
@@ -495,6 +492,268 @@ class _RequirementRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Merender konten markdown lesson (heading `###`, blok kode ```sql,
+/// bullet `- `, list bernomor `1. `, **bold**, dan `inline code`) secara bersih.
+class _LessonMarkdownBody extends StatelessWidget {
+  final String markdown;
+  const _LessonMarkdownBody({required this.markdown});
+
+  List<InlineSpan> _parseInline(String text, TextStyle base, bool isDark) {
+    final spans = <InlineSpan>[];
+    final pattern = RegExp(r'(\*\*[^*]+\*\*|`[^`]+`)');
+    var last = 0;
+    for (final match in pattern.allMatches(text)) {
+      if (match.start > last) {
+        spans.add(TextSpan(text: text.substring(last, match.start), style: base));
+      }
+      final token = match.group(0)!;
+      if (token.startsWith('**') && token.endsWith('**')) {
+        spans.add(
+          TextSpan(
+            text: token.substring(2, token.length - 2),
+            style: base.copyWith(fontWeight: FontWeight.w800),
+          ),
+        );
+      } else if (token.startsWith('`') && token.endsWith('`')) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF1E293B)
+                    : const Color(0xFFE0F2FE),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                token.substring(1, token.length - 1),
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: isDark
+                      ? const Color(0xFF7DD3FC)
+                      : const Color(0xFF0369A1),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      last = match.end;
+    }
+    if (last < text.length) {
+      spans.add(TextSpan(text: text.substring(last), style: base));
+    }
+    return spans;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final baseStyle = TextStyle(
+      fontSize: 14.5,
+      height: 1.55,
+      color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
+    );
+    final lines = markdown.split('\n');
+    final widgets = <Widget>[];
+    var i = 0;
+
+    while (i < lines.length) {
+      final raw = lines[i];
+      final trimmed = raw.trim();
+
+      if (trimmed.isEmpty) {
+        i++;
+        continue;
+      }
+
+      if (trimmed.startsWith('```')) {
+        final codeLines = <String>[];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.add(lines[i]);
+          i++;
+        }
+        i++;
+        widgets.add(
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F172A),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Text(
+                codeLines.join('\n').trim(),
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: Color(0xFF7DD3FC),
+                ),
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+
+      if (trimmed.startsWith('|') && trimmed.contains('---')) {
+        i++;
+        continue;
+      }
+
+      if (trimmed.startsWith('### ')) {
+        widgets.add(
+          Padding(
+            padding: EdgeInsets.only(top: widgets.isEmpty ? 0 : 12, bottom: 6),
+            child: Text(
+              trimmed.substring(4),
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w800,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+          ),
+        );
+        i++;
+        continue;
+      }
+
+      if (trimmed.startsWith('- ')) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, left: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 7, right: 8),
+                  child: CircleAvatar(
+                    radius: 3,
+                    backgroundColor: DesignTokens.primaryLight,
+                  ),
+                ),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: _parseInline(
+                        trimmed.substring(2),
+                        baseStyle,
+                        isDark,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        i++;
+        continue;
+      }
+
+      final numMatch = RegExp(r'^(\d+\.)\s+(.*)$').firstMatch(trimmed);
+      if (numMatch != null) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, left: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: Text(
+                    numMatch.group(1)!,
+                    style: baseStyle.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: DesignTokens.primaryLight,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: _parseInline(
+                        numMatch.group(2)!,
+                        baseStyle,
+                        isDark,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        i++;
+        continue;
+      }
+
+      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+        final cells = trimmed
+            .substring(1, trimmed.length - 1)
+            .split('|')
+            .map((c) => c.trim())
+            .toList();
+        widgets.add(
+          Container(
+            margin: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF0F172A)
+                  : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                for (final cell in cells)
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: _parseInline(
+                          cell,
+                          baseStyle.copyWith(fontSize: 12.5),
+                          isDark,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+        i++;
+        continue;
+      }
+
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text.rich(
+            TextSpan(children: _parseInline(trimmed, baseStyle, isDark)),
+          ),
+        ),
+      );
+      i++;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: widgets,
     );
   }
 }

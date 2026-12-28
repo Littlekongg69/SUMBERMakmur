@@ -23,7 +23,7 @@ class _LearningPathScreenState extends ConsumerState<LearningPathScreen> {
   Timer? _debounce;
   String _query = '';
   String _statusFilter = 'all'; // all, in_progress, completed
-  String? _selectedPathId;
+  String _selectedPathId = 'all'; // 'all' (semua 10 modul) atau id path spesifik
   final Map<String, bool> _expandedOverride = {};
 
   @override
@@ -55,13 +55,34 @@ class _LearningPathScreenState extends ConsumerState<LearningPathScreen> {
     final strings = state.strings;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final currentPath = state.paths.firstWhere(
-      (p) => p.id == (_selectedPathId ?? state.user.recommendedPathId),
-      orElse: () => state.paths.first,
-    );
-    final isPathLocked = state.isPathLocked(currentPath);
+    final isAllPaths = _selectedPathId == 'all';
+    final currentPath = isAllPaths
+        ? null
+        : state.paths.firstWhere(
+            (p) => p.id == _selectedPathId,
+            orElse: () => state.paths.first,
+          );
+    final sourceModules = isAllPaths ? state.allModules : currentPath!.modules;
 
-    final filteredModules = currentPath.modules.where((m) {
+    bool isModulePathLocked(ModuleModel mod) {
+      final path = state.paths.firstWhere(
+        (p) => p.id == mod.pathId,
+        orElse: () => state.paths.first,
+      );
+      return state.isPathLocked(path);
+    }
+
+    String? prerequisiteForModule(ModuleModel mod) {
+      final path = state.paths.firstWhere(
+        (p) => p.id == mod.pathId,
+        orElse: () => state.paths.first,
+      );
+      return state.isPathLocked(path)
+          ? path.prerequisiteTitle
+          : mod.prerequisiteModuleTitle;
+    }
+
+    final filteredModules = sourceModules.where((m) {
       if (_statusFilter == 'in_progress' && m.status != 'in_progress') {
         return false;
       }
@@ -205,16 +226,56 @@ class _LearningPathScreenState extends ConsumerState<LearningPathScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Learning Path Selector Pills
+                    // Learning Path Selector Pills (Semua 10 Modul + 3 Path)
                     SizedBox(
                       height: 36,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: state.paths.length,
+                        itemCount: state.paths.length + 1,
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (context, idx) {
-                          final path = state.paths[idx];
-                          final selected = path.id == currentPath.id;
+                          if (idx == 0) {
+                            final selected = isAllPaths;
+                            return InkWell(
+                              onTap: () =>
+                                  setState(() => _selectedPathId = 'all'),
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.brand500
+                                      : (isDark
+                                          ? DesignTokens.surfaceDark
+                                          : Colors.white),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppColors.brand500
+                                        : (isDark
+                                            ? DesignTokens.borderDark
+                                            : AppColors.slate200),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Semua (${state.totalModulesCount})',
+                                  style: AppTypography.caption.copyWith(
+                                    color: selected
+                                        ? Colors.white
+                                        : (isDark
+                                            ? DesignTokens.textSecondaryDark
+                                            : AppColors.slate600),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                          final path = state.paths[idx - 1];
+                          final selected = path.id == _selectedPathId;
                           final locked = state.isPathLocked(path);
                           return InkWell(
                             onTap: () =>
@@ -254,7 +315,7 @@ class _LearningPathScreenState extends ConsumerState<LearningPathScreen> {
                                     const SizedBox(width: 4),
                                   ],
                                   Text(
-                                    path.title,
+                                    '${path.title} (${path.modules.length})',
                                     style: AppTypography.caption.copyWith(
                                       color: selected
                                           ? Colors.white
@@ -296,11 +357,64 @@ class _LearningPathScreenState extends ConsumerState<LearningPathScreen> {
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 2, 20, 28),
                   children: [
-                    _PathSummaryCard(
-                      path: currentPath,
-                      isLocked: isPathLocked,
-                      isDark: isDark,
-                    ),
+                    if (isAllPaths)
+                      AppCard(
+                        padding: const EdgeInsets.all(16),
+                        borderRadius: 20,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Semua Materi SQL (${state.totalModulesCount} Modul)',
+                                  style: AppTypography.headingMd.copyWith(
+                                    fontSize: 15.5,
+                                    color: isDark
+                                        ? DesignTokens.textPrimaryDark
+                                        : AppColors.slate800,
+                                  ),
+                                ),
+                                StatusPill(
+                                  label:
+                                      '${state.totalCompletedModules}/${state.totalModulesCount} Modul',
+                                  color: AppColors.brand600,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Kurikulum lengkap 10 modul dari pengenalan SELECT hingga CTE, Window Functions, dan Capstone.',
+                              style: AppTypography.caption.copyWith(
+                                height: 1.4,
+                                color: isDark
+                                    ? DesignTokens.textSecondaryDark
+                                    : AppColors.slate500,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            XpProgressBar(
+                              progress: state.totalLessonsCount == 0
+                                  ? 0
+                                  : state.totalCompletedLessons /
+                                      state.totalLessonsCount,
+                              leftLabel:
+                                  '${state.totalCompletedLessons}/${state.totalLessonsCount} lesson selesai',
+                              rightLabel:
+                                  '${state.totalLessonsCount == 0 ? 0 : ((state.totalCompletedLessons / state.totalLessonsCount) * 100).round()}%',
+                              height: 7,
+                              color: AppColors.brand500,
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      _PathSummaryCard(
+                        path: currentPath!,
+                        isLocked: state.isPathLocked(currentPath),
+                        isDark: isDark,
+                      ),
                     const SizedBox(height: 14),
                     if (filteredModules.isEmpty)
                       _EmptyModules(
@@ -310,8 +424,9 @@ class _LearningPathScreenState extends ConsumerState<LearningPathScreen> {
                       )
                     else
                       ...filteredModules.map((mod) {
-                        final modLocked = isPathLocked || mod.status == 'locked';
-                        final key = '${currentPath.id}:${mod.title}';
+                        final pathLocked = isModulePathLocked(mod);
+                        final modLocked = pathLocked || mod.status == 'locked';
+                        final key = '${mod.pathId}:${mod.title}';
                         final searching = _query.isNotEmpty;
                         final expanded = searching ||
                             (_expandedOverride[key] ??
@@ -330,9 +445,7 @@ class _LearningPathScreenState extends ConsumerState<LearningPathScreen> {
                                     _showLockedBottomSheet(
                                       context,
                                       mod,
-                                      isPathLocked
-                                          ? currentPath.prerequisiteTitle
-                                          : mod.prerequisiteModuleTitle,
+                                      prerequisiteForModule(mod),
                                     );
                                   } else {
                                     context.push(
