@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_constants.dart';
 import 'secure_token_storage.dart';
 
@@ -27,9 +28,37 @@ class DioClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           final token = await tokenStorage.getAccessToken();
-          if (token != null && token.isNotEmpty) {
+          final isRealJwt = token != null &&
+              token.isNotEmpty &&
+              !token.startsWith('jwt_access_') &&
+              !token.startsWith('jwt_google_') &&
+              token.split('.').length == 3;
+          if (isRealJwt) {
             options.headers['Authorization'] = 'Bearer $token';
           }
+          final storedUserId = await tokenStorage.getUserId();
+          int? parsedUserId = int.tryParse(storedUserId ?? '');
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final prefUid = prefs.getInt('auth_backend_user_id');
+            if ((parsedUserId == null || parsedUserId <= 0) &&
+                prefUid != null &&
+                prefUid > 0) {
+              parsedUserId = prefUid;
+            }
+            final prefUsername = prefs.getString('auth_user_username') ?? '';
+            final prefEmail = prefs.getString('auth_user_email') ?? '';
+            final identifier = prefUsername.trim().isNotEmpty
+                ? prefUsername.trim()
+                : prefEmail.trim();
+            if (identifier.isNotEmpty) {
+              options.headers['X-User-Identifier'] = identifier;
+            }
+          } catch (_) {}
+          options.headers['X-User-Id'] =
+              (parsedUserId != null && parsedUserId > 0)
+                  ? '$parsedUserId'
+                  : '${AppConstants.defaultBackendUserId}';
           // Add Idempotency-Key for POST requests that award XP (Section 30)
           if (options.method.toUpperCase() == 'POST' &&
               !options.headers.containsKey('Idempotency-Key')) {

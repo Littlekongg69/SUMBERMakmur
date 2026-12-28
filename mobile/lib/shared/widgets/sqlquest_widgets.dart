@@ -280,15 +280,17 @@ class StatTile extends StatelessWidget {
   }
 }
 
-/// WeekStreakRow sesuai desain test-mobile3: lingkaran emerald bercahaya + lingkaran indigo bertitik.
+/// WeekStreakRow: kalender streak mingguan (Sen–Min) real dari PostgreSQL.
 class WeekStreakRow extends StatelessWidget {
   final List<bool> activeDays;
   final int currentStreak;
+  final int? longestStreak;
 
   const WeekStreakRow({
     super.key,
     required this.activeDays,
     required this.currentStreak,
+    this.longestStreak,
   });
 
   static const List<String> _dayLabels = [
@@ -304,82 +306,133 @@ class WeekStreakRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final todayIndex = (DateTime.now().weekday - 1).clamp(0, 6);
+    final completedToday =
+        todayIndex < activeDays.length && activeDays[todayIndex];
+
     return AppCard(
-      padding: const EdgeInsets.all(20),
-      borderRadius: 24,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      borderRadius: 20,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Minggu Ini',
-                style: AppTypography.headingMd.copyWith(
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
                   color: isDark
-                      ? DesignTokens.textPrimaryDark
-                      : AppColors.slate800,
+                      ? AppColors.amber500.withValues(alpha: 0.16)
+                      : AppColors.amber50,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.local_fire_department_rounded,
+                  color: AppColors.amber500,
+                  size: 19,
                 ),
               ),
-              Text(
-                '$currentStreak hari berturut-turut',
-                style: AppTypography.caption.copyWith(
-                  color: isDark
-                      ? DesignTokens.textSecondaryDark
-                      : AppColors.slate400,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Streak $currentStreak Hari',
+                      style: AppTypography.headingMd.copyWith(
+                        fontSize: 14.5,
+                        color: isDark
+                            ? DesignTokens.textPrimaryDark
+                            : AppColors.slate800,
+                      ),
+                    ),
+                    Text(
+                      completedToday
+                          ? 'Aktif hari ini · Pertahankan!'
+                          : 'Selesaikan 1 aktivitas hari ini',
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 11.5,
+                        color: completedToday
+                            ? AppColors.emerald600
+                            : (isDark
+                                ? DesignTokens.textSecondaryDark
+                                : AppColors.slate500),
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              if (longestStreak != null && longestStreak! > 0)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isDark ? DesignTokens.bgDark : AppColors.slate100,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Rekor ${longestStreak}h',
+                    style: AppTypography.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: isDark
+                          ? DesignTokens.textSecondaryDark
+                          : AppColors.slate600,
+                    ),
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: List.generate(7, (index) {
               final completed =
                   index < activeDays.length && activeDays[index];
+              final isToday = index == todayIndex;
               return Column(
                 children: [
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
                       color: completed
                           ? AppColors.emerald500
-                          : (isDark
-                              ? AppColors.indigo500.withValues(alpha: 0.16)
-                              : AppColors.indigo50),
+                          : isToday
+                              ? (isDark
+                                  ? AppColors.brand500.withValues(alpha: 0.16)
+                                  : AppColors.brand50)
+                              : (isDark
+                                  ? DesignTokens.bgDark
+                                  : AppColors.slate50),
                       shape: BoxShape.circle,
                       border: completed
                           ? null
                           : Border.all(
-                              color: isDark
-                                  ? AppColors.indigo500.withValues(alpha: 0.4)
-                                  : AppColors.indigo100,
-                              width: 2,
+                              color: isToday
+                                  ? AppColors.brand500
+                                  : (isDark
+                                      ? DesignTokens.borderDark
+                                      : AppColors.slate200),
+                              width: isToday ? 1.8 : 1.0,
                             ),
-                      boxShadow: completed
-                          ? [
-                              BoxShadow(
-                                color: AppColors.emerald500
-                                    .withValues(alpha: 0.30),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ]
-                          : null,
                     ),
                     child: completed
                         ? const Icon(
                             Icons.check_rounded,
                             color: Colors.white,
-                            size: 20,
+                            size: 18,
                           )
                         : Center(
                             child: Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                color: AppColors.indigo500,
+                              width: isToday ? 7 : 5,
+                              height: isToday ? 7 : 5,
+                              decoration: BoxDecoration(
+                                color: isToday
+                                    ? AppColors.brand500
+                                    : AppColors.slate300,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -389,12 +442,16 @@ class WeekStreakRow extends StatelessWidget {
                   Text(
                     _dayLabels[index],
                     style: AppTypography.caption.copyWith(
-                      color: completed
-                          ? (isDark
-                              ? DesignTokens.textPrimaryDark
-                              : AppColors.slate600)
-                          : AppColors.slate400,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                      color: isToday
+                          ? AppColors.brand600
+                          : completed
+                              ? (isDark
+                                  ? DesignTokens.textPrimaryDark
+                                  : AppColors.slate700)
+                              : AppColors.slate400,
+                      fontWeight:
+                          isToday || completed ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ],

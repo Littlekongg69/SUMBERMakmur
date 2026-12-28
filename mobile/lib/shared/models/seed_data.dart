@@ -52,6 +52,19 @@ class SeedData {
     ],
   );
 
+  static const SandboxTable productsTable = SandboxTable(
+    name: 'products',
+    columns: ['id', 'name', 'category', 'price', 'stock'],
+    rows: [
+      [1, 'Keyboard Mekanik', 'Hardware', 650000, 15],
+      [2, 'Mouse Wireless', 'Hardware', 250000, 32],
+      [3, 'Monitor 24 Inch', 'Hardware', 2100000, 8],
+      [4, 'Buku PostgreSQL', 'Book', 145000, 40],
+      [5, 'Headset Studio', 'Audio', 890000, 12],
+      [6, 'Desk Mat XL', 'Accessory', 120000, 50],
+    ],
+  );
+
   /// Bagian 37: >= 12 Lesson pada SQL Beginner (penuh) & SQL Intermediate (sebagian) + SQL Advanced
   static List<LearningPathModel> buildInitialPaths() {
     return [
@@ -59,9 +72,9 @@ class SeedData {
         id: 'path-beginner',
         title: 'SQL Beginner',
         description:
-            'Kuasai fondasi database relasional dan query PostgreSQL dari nol hingga mahir menyaring data.',
+            'Kuasai fondasi database relasional dan query PostgreSQL dari nol hingga mahir menyaring, mengurutkan, dan mencari pola data.',
         difficulty: 'Beginner',
-        estimatedMinutes: 180,
+        estimatedMinutes: 120,
         xpReward: 300,
         unlockedByOnboarding: true,
         modules: [
@@ -69,8 +82,9 @@ class SeedData {
             id: 'mod-1',
             pathId: 'path-beginner',
             position: 1,
-            title: 'Introduction to Database',
-            description: 'Konsep tabel, baris, kolom, dan kunci utama di PostgreSQL.',
+            title: 'Pengenalan Database & SELECT',
+            description:
+                'Konsep tabel relasional, tipe data PostgreSQL, SELECT, FROM, dan alias kolom (AS).',
             estimatedMinutes: 25,
             lessons: [
               LessonModel(
@@ -78,26 +92,35 @@ class SeedData {
                 moduleId: 'mod-1',
                 pathId: 'path-beginner',
                 position: 1,
-                title: 'Apa Itu Database Relasional?',
-                description: 'Memahami struktur tabel, kolom (atribut), dan baris (record).',
+                title: 'Database Relasional, Tabel & SELECT *',
+                description:
+                    'Memahami struktur tabel, baris (record), kolom (atribut), Primary Key, dan query SELECT pertama.',
                 contentMarkdown: '''
 ### Mengenal Database Relasional (PostgreSQL)
 
-Database relasional menyimpan data dalam bentuk **tabel** yang terdiri dari:
-- **Kolom (Column)**: mendefinisikan atribut dan tipe data (contoh: `id`, `name`, `age`).
-- **Baris (Row / Record)**: satu entitas data utuh di dalam tabel.
-- **Primary Key**: pengenal unik untuk setiap baris (contoh: `id`).
+Database relasional (RDBMS) seperti **PostgreSQL** menyimpan data dalam bentuk **tabel** terstruktur yang saling terhubung:
+- **Tabel (Table)**: kumpulan entitas sejenis, misalnya `users`, `orders`, atau `products`.
+- **Kolom (Column)**: atribut dengan tipe data ketat (`INT`, `TEXT`, `DATE`, `BOOLEAN`).
+- **Baris (Row / Record)**: satu data entitas utuh di dalam tabel.
+- **Primary Key**: kolom unik (biasanya `id`) yang membedakan setiap baris.
 
-Di SQLQuest, seluruh query dijalankan langsung di **PostgreSQL Sandbox** terisolasi sehingga kamu bebas bereksperimen dengan aman!
+### Sintaks Dasar SELECT & FROM
+```sql
+SELECT * FROM users;
+```
+- `SELECT` menentukan kolom apa yang ingin diambil (`*` berarti seluruh kolom).
+- `FROM` menentukan tabel sumber data.
+- Akhiri pernyataan SQL dengan titik koma (`;`).
 ''',
                 codeExamples: const [
                   'SELECT * FROM users;',
-                  'SELECT name, city FROM users;',
+                  'SELECT id, name, city FROM users;',
                 ],
                 difficulty: 'Beginner',
                 estimatedMinutes: 10,
                 xpReward: 20,
-                practicePrompt: 'Tampilkan seluruh kolom dan baris dari tabel users.',
+                practicePrompt:
+                    'Tampilkan seluruh kolom dan baris dari tabel users menggunakan SELECT *.',
                 starterQuery: 'SELECT * FROM users;',
                 referenceQuery: 'SELECT * FROM users;',
                 sandboxTables: const [usersTable],
@@ -109,7 +132,8 @@ Di SQLQuest, seluruh query dijalankan langsung di **PostgreSQL Sandbox** terisol
                 quizQuestions: const [
                   QuizQuestionModel(
                     id: 'q-1',
-                    question: 'Perintah SQL manakah yang digunakan untuk mengambil seluruh kolom dari tabel users?',
+                    question:
+                        'Perintah SQL manakah yang digunakan untuk mengambil seluruh kolom dari tabel users?',
                     options: [
                       'SELECT * FROM users;',
                       'GET ALL FROM users;',
@@ -117,7 +141,8 @@ Di SQLQuest, seluruh query dijalankan langsung di **PostgreSQL Sandbox** terisol
                       'EXTRACT * FROM users;',
                     ],
                     correctOptionIndex: 0,
-                    explanation: 'Tanda bintang (*) pada SELECT * berarti memilih seluruh kolom dari tabel.',
+                    explanation:
+                        'Tanda bintang (*) pada SELECT * berarti memilih seluruh kolom dari tabel sumber.',
                   ),
                 ],
               ),
@@ -126,24 +151,36 @@ Di SQLQuest, seluruh query dijalankan langsung di **PostgreSQL Sandbox** terisol
                 moduleId: 'mod-1',
                 pathId: 'path-beginner',
                 position: 2,
-                title: 'Tipe Data & Skema Tabel',
-                description: 'Mengenal INTEGER, TEXT/VARCHAR, BOOLEAN, dan DATE di PostgreSQL.',
+                title: 'Memilih Kolom Spesifik, Alias (AS) & Tipe Data',
+                description:
+                    'Mengambil kolom tertentu, memberi nama alias dengan AS, dan mengenal tipe data inti PostgreSQL.',
                 contentMarkdown: '''
-### Tipe Data Utama di PostgreSQL
+### Memilih Kolom Spesifik & Alias (AS)
 
-Setiap kolom pada tabel PostgreSQL memiliki tipe data yang ketat:
-1. `INTEGER` / `BIGINT`: angka bulat tanpa desimal (mis. `id`, `age`).
-2. `TEXT` / `VARCHAR(n)`: teks atau string karakter (mis. `'Jakarta'`).
-3. `NUMERIC` / `DECIMAL`: angka presisi tinggi.
-4. `TIMESTAMPTZ` / `DATE`: tanggal dan waktu UTC.
+Di aplikasi produksi, hindari `SELECT *` bila kamu hanya butuh beberapa kolom—sebutkan kolom secara eksplisit agar query lebih cepat dan hemat memori.
+
+Kamu juga bisa memberi nama tampilan sementara dengan kata kunci `AS`:
+```sql
+SELECT name AS nama_pengguna, role AS peran
+FROM users;
+```
+
+### Tipe Data Utama PostgreSQL
+- `INTEGER` / `BIGINT`: bilangan bulat (ID, umur, stok).
+- `TEXT` / `VARCHAR(n)`: teks atau string karakter (nama, email, kota).
+- `NUMERIC(p, s)`: angka desimal presisi tinggi (harga, saldo).
+- `BOOLEAN`: nilai logika `TRUE` / `FALSE`.
+- `DATE` / `TIMESTAMPTZ`: tanggal dan waktu dengan zona waktu.
 ''',
                 codeExamples: const [
                   'SELECT id, name FROM users;',
+                  'SELECT name AS nama, city AS kota FROM users;',
                 ],
                 difficulty: 'Beginner',
                 estimatedMinutes: 15,
                 xpReward: 20,
-                practicePrompt: 'Tampilkan hanya kolom id dan name dari tabel users.',
+                practicePrompt:
+                    'Tampilkan hanya kolom id dan name dari tabel users.',
                 starterQuery: 'SELECT id, name FROM users;',
                 referenceQuery: 'SELECT id, name FROM users;',
                 sandboxTables: const [usersTable],
@@ -161,10 +198,21 @@ Setiap kolom pada tabel PostgreSQL memiliki tipe data yang ketat:
                 quizQuestions: const [
                   QuizQuestionModel(
                     id: 'q-2',
-                    question: 'Tipe data PostgreSQL untuk menyimpan angka bulat tanpa desimal adalah...',
-                    options: ['INTEGER', 'VARCHAR', 'BOOLEAN', 'TEXT'],
+                    question:
+                        'Tipe data PostgreSQL yang paling tepat untuk menyimpan bilangan bulat tanpa desimal adalah...',
+                    options: ['INTEGER', 'VARCHAR', 'BOOLEAN', 'DATE'],
                     correctOptionIndex: 0,
-                    explanation: 'INTEGER digunakan untuk menyimpan bilangan bulat.',
+                    explanation:
+                        'INTEGER menyimpan bilangan bulat, sedangkan VARCHAR untuk teks dan BOOLEAN untuk true/false.',
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-2b',
+                    question:
+                        'Kata kunci apa yang digunakan untuk memberi nama sementara (alias) pada kolom hasil SELECT?',
+                    options: ['AS', 'RENAME', 'LABEL', 'ALIAS'],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'Contoh: SELECT name AS nama_lengkap FROM users;',
                   ),
                 ],
               ),
@@ -174,136 +222,34 @@ Setiap kolom pada tabel PostgreSQL memiliki tipe data yang ketat:
             id: 'mod-2',
             pathId: 'path-beginner',
             position: 2,
-            title: 'SQL Basics & SELECT',
-            description: 'Memilih kolom spesifik, alias AS, dan DISTINCT.',
+            title: 'Filtering WHERE & Logika',
+            description:
+                'Menyaring baris secara presisi dengan operator pembanding serta logika AND, OR, dan NOT.',
             estimatedMinutes: 30,
-            prerequisiteModuleTitle: 'Introduction to Database',
+            prerequisiteModuleTitle: 'Pengenalan Database & SELECT',
             lessons: [
               LessonModel(
                 id: 'les-3',
                 moduleId: 'mod-2',
                 pathId: 'path-beginner',
                 position: 1,
-                title: 'Memilih Kolom dengan SELECT',
-                description: 'Mengambil kolom tertentu dari tabel menggunakan SELECT.',
+                title: 'Filtering Baris dengan WHERE & Operator Pembanding',
+                description:
+                    'Menyaring baris menggunakan =, <>, >, <, >=, dan <= secara tepat.',
                 contentMarkdown: '''
-### Klausa SELECT Spesifik
+### Menyaring Data dengan Klausa WHERE
 
-Daripada mengambil semua kolom dengan `*`, praktik terbaik di produksi adalah menyebutkan kolom yang dibutuhkan:
-- Menghemat bandwidth jaringan dan memori.
-- Membuat hasil query lebih jelas.
+Klausa `WHERE` diletakkan tepat setelah `FROM` untuk menyaring baris yang memenuhi syarat tertentu:
+- `=` : sama dengan (`city = 'Jakarta'`)
+- `<>` atau `!=` : tidak sama dengan (`role <> 'student'`)
+- `>` / `<` : lebih besar / lebih kecil (`age > 20`)
+- `>=` / `<=` : lebih besar atau kecil sama dengan (`age >= 21`)
 
-Contoh: `SELECT name, role FROM users;`
-''',
-                codeExamples: const [
-                  'SELECT name, role FROM users;',
-                  'SELECT dish_name, calories FROM recipes;',
-                ],
-                difficulty: 'Beginner',
-                estimatedMinutes: 15,
-                xpReward: 20,
-                practicePrompt: 'Tampilkan kolom name dan role dari tabel users.',
-                starterQuery: 'SELECT name, role FROM users;',
-                referenceQuery: 'SELECT name, role FROM users;',
-                sandboxTables: const [usersTable],
-                expectedColumns: const ['name', 'role'],
-                expectedRows: const [
-                  ['John', 'student'],
-                  ['Kevin', 'engineer'],
-                  ['Alex', 'student'],
-                  ['Rani', 'analyst'],
-                  ['Dimas', 'engineer'],
-                ],
-                status: 'completed',
-                hasExecutedQuery: true,
-                hasPassedQuiz: true,
-                quizQuestions: const [
-                  QuizQuestionModel(
-                    id: 'q-3',
-                    question: 'Bagaimana cara memilih kolom name dan city saja dari tabel users?',
-                    options: [
-                      'SELECT name, city FROM users;',
-                      'SELECT (name, city) IN users;',
-                      'FROM users SELECT *;',
-                      'PICK name, city FROM users;',
-                    ],
-                    correctOptionIndex: 0,
-                    explanation: 'Pisahkan nama kolom dengan tanda koma setelah kata kunci SELECT.',
-                  ),
-                ],
-              ),
-              LessonModel(
-                id: 'les-4',
-                moduleId: 'mod-2',
-                pathId: 'path-beginner',
-                position: 2,
-                title: 'Menghapus Duplikat dengan DISTINCT',
-                description: 'Menampilkan nilai unik menggunakan SELECT DISTINCT.',
-                contentMarkdown: '''
-### SELECT DISTINCT
-
-Sering kali sebuah kolom memiliki nilai yang berulang (misalnya beberapa pengguna tinggal di kota yang sama). Gunakan `SELECT DISTINCT` untuk mengambil nilai unik saja.
-''',
-                codeExamples: const [
-                  'SELECT DISTINCT city FROM users;',
-                  'SELECT DISTINCT role FROM users;',
-                ],
-                difficulty: 'Beginner',
-                estimatedMinutes: 15,
-                xpReward: 25,
-                practicePrompt: 'Tampilkan daftar role yang unik (tanpa duplikat) dari tabel users.',
-                starterQuery: 'SELECT DISTINCT role FROM users;',
-                referenceQuery: 'SELECT DISTINCT role FROM users;',
-                sandboxTables: const [usersTable],
-                expectedColumns: const ['role'],
-                expectedRows: const [
-                  ['student'],
-                  ['engineer'],
-                  ['analyst'],
-                ],
-                status: 'completed',
-                hasExecutedQuery: true,
-                hasPassedQuiz: true,
-                quizQuestions: const [
-                  QuizQuestionModel(
-                    id: 'q-4',
-                    question: 'Kata kunci apa yang menghilangkan baris duplikat pada hasil SELECT?',
-                    options: ['DISTINCT', 'UNIQUE', 'SINGLE', 'DIFFERENT'],
-                    correctOptionIndex: 0,
-                    explanation: 'SELECT DISTINCT mengembalikan hanya baris-baris yang unik.',
-                  ),
-                ],
-              ),
-            ],
-          ),
-          ModuleModel(
-            id: 'mod-3',
-            pathId: 'path-beginner',
-            position: 3,
-            title: 'Filtering dengan WHERE',
-            description: 'Menyaring baris dengan operator perbandingan, AND, OR, dan LIKE.',
-            estimatedMinutes: 35,
-            prerequisiteModuleTitle: 'SQL Basics & SELECT',
-            lessons: [
-              LessonModel(
-                id: 'les-5',
-                moduleId: 'mod-3',
-                pathId: 'path-beginner',
-                position: 1,
-                title: 'Operator Perbandingan di WHERE',
-                description: 'Menyaring baris menggunakan =, >, <, >=, <=, dan !=.',
-                contentMarkdown: '''
-### Klausa WHERE
-
-Klausa `WHERE` diletakkan setelah `FROM` untuk menyaring baris yang memenuhi kondisi tertentu:
-- `=` : sama dengan
-- `>` / `<` : lebih dari / kurang dari
-- `>=` / `<=` : lebih dari atau sama dengan / kurang dari atau sama dengan
-- `!=` atau `<>` : tidak sama dengan
+**Penting:** Nilai teks (string) di PostgreSQL wajib diapit tanda kutip tunggal (`'Jakarta'`), bukan kutip ganda.
 ''',
                 codeExamples: const [
                   'SELECT * FROM users WHERE age > 20;',
-                  "SELECT name, city FROM users WHERE city = 'Jakarta';",
+                  "SELECT name, role FROM users WHERE city = 'Jakarta';",
                 ],
                 difficulty: 'Beginner',
                 estimatedMinutes: 15,
@@ -319,45 +265,65 @@ Klausa `WHERE` diletakkan setelah `FROM` untuk menyaring baris yang memenuhi kon
                   [4, 'Rani', 21, 'analyst', 'Jakarta'],
                   [5, 'Dimas', 24, 'engineer', 'Yogyakarta'],
                 ],
-                status: 'in_progress',
-                hasExecutedQuery: false,
-                hasPassedQuiz: false,
+                status: 'completed',
+                hasExecutedQuery: true,
+                hasPassedQuiz: true,
                 quizQuestions: const [
                   QuizQuestionModel(
-                    id: 'q-5',
-                    question: 'Manakah query yang benar untuk mencari user dari kota Jakarta?',
+                    id: 'q-3',
+                    question:
+                        'Manakah penulisan kondisi WHERE yang valid di PostgreSQL untuk mencari kota Jakarta?',
                     options: [
-                      "SELECT * FROM users WHERE city = 'Jakarta';",
-                      'SELECT * FROM users WHERE city == Jakarta;',
-                      "SELECT WHERE city = 'Jakarta' FROM users;",
-                      "FILTER users BY city = 'Jakarta';",
+                      "WHERE city = 'Jakarta'",
+                      'WHERE city == "Jakarta"',
+                      'WHERE city IS Jakarta',
+                      "FILTER city = 'Jakarta'",
                     ],
                     correctOptionIndex: 0,
-                    explanation: 'String di SQL diapit tanda kutip tunggal dan dievaluasi dengan operator =.',
+                    explanation:
+                        "PostgreSQL memakai satu tanda sama dengan (=) dan kutip tunggal ('...') untuk nilai teks.",
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-3b',
+                    question:
+                        "Operator manakah yang berarti 'tidak sama dengan' pada standar SQL?",
+                    options: ['<> atau !=', '><', '~=', 'NOT ='],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'Baik <> (standar ANSI SQL) maupun != didukung PostgreSQL untuk ketidaksamaan.',
                   ),
                 ],
               ),
               LessonModel(
-                id: 'les-6',
-                moduleId: 'mod-3',
+                id: 'les-4',
+                moduleId: 'mod-2',
                 pathId: 'path-beginner',
                 position: 2,
-                title: 'Kombinasi Kondisi AND & OR',
-                description: 'Menggabungkan beberapa syarat menggunakan logika AND dan OR.',
+                title: 'Logika Kombinasi AND, OR & NOT',
+                description:
+                    'Menggabungkan beberapa syarat filter dengan AND, OR, NOT, dan tanda kurung prioritas.',
                 contentMarkdown: '''
-### Menggabungkan Kondisi dengan AND & OR
+### Operator Logika AND, OR & NOT
 
-- **AND**: semua kondisi harus bernilai benar.
-- **OR**: minimal satu kondisi bernilai benar.
+Untuk menyaring dengan lebih dari satu kondisi, gabungkan ekspresi menggunakan:
+- `AND`: **semua** syarat harus benar agar baris ditampilkan.
+- `OR`: **minimal satu** syarat benar.
+- `NOT`: membalikkan hasil kondisi (`NOT city = 'Surabaya'`).
 
-Contoh:
-`SELECT * FROM users WHERE role = 'engineer' AND age > 21;`
+### Prioritas Evaluasi
+`AND` selalu dievaluasi lebih dulu daripada `OR`. Selalu gunakan tanda kurung `(...)` saat mencampur `AND` dan `OR`:
+```sql
+SELECT name, role, city
+FROM users
+WHERE (city = 'Jakarta' OR city = 'Bandung') AND age >= 21;
+```
 ''',
                 codeExamples: const [
-                  "SELECT * FROM users WHERE role = 'engineer' AND age > 21;",
+                  "SELECT * FROM users WHERE role = 'student' AND city = 'Jakarta';",
+                  "SELECT * FROM users WHERE NOT role = 'student';",
                 ],
                 difficulty: 'Beginner',
-                estimatedMinutes: 20,
+                estimatedMinutes: 15,
                 xpReward: 25,
                 practicePrompt:
                     "Tampilkan seluruh kolom dari tabel users dengan role = 'student' AND city = 'Jakarta'.",
@@ -370,52 +336,84 @@ Contoh:
                 expectedRows: const [
                   [1, 'John', 20, 'student', 'Jakarta'],
                 ],
-                status: 'locked',
+                status: 'completed',
+                hasExecutedQuery: true,
+                hasPassedQuiz: true,
                 quizQuestions: const [
                   QuizQuestionModel(
-                    id: 'q-6',
-                    question: 'Operator manakah yang mengharuskan KEDUA kondisi bernilai benar?',
-                    options: ['AND', 'OR', 'NOT', 'BOTH'],
+                    id: 'q-4',
+                    question:
+                        'Operator logika manakah yang mensyaratkan SEMUA kondisi harus bernilai benar?',
+                    options: ['AND', 'OR', 'NOT', 'XOR'],
                     correctOptionIndex: 0,
-                    explanation: 'Operator AND hanya mengembalikan baris jika semua kondisi terpenuhi.',
+                    explanation:
+                        'AND hanya meloloskan baris jika seluruh ekspresi di sisi kiri dan kanannya TRUE.',
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-4b',
+                    question:
+                        'Mengapa tanda kurung ( ) penting saat menggabungkan AND dan OR dalam satu klausa WHERE?',
+                    options: [
+                      'Karena AND memiliki prioritas lebih tinggi daripada OR sehingga kurung mencegah ambiguitas',
+                      'Karena PostgreSQL error jika tidak ada kurung',
+                      'Agar query otomatis terurut',
+                      'Hanya sebagai komentar visual',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'Kurung memastikan urutan evaluasi kondisi sesuai logika bisnis yang diinginkan.',
                   ),
                 ],
               ),
             ],
           ),
           ModuleModel(
-            id: 'mod-4',
+            id: 'mod-3',
             pathId: 'path-beginner',
-            position: 4,
-            title: 'Sorting & Limiting (ORDER BY, LIMIT)',
-            description: 'Mengurutkan hasil query ASC/DESC dan membatasi jumlah baris.',
+            position: 3,
+            title: 'Sorting, LIMIT & DISTINCT',
+            description:
+                'Mengurutkan hasil dengan ORDER BY ASC/DESC, menghapus duplikat DISTINCT, dan pagination LIMIT/OFFSET.',
             estimatedMinutes: 30,
-            prerequisiteModuleTitle: 'Filtering dengan WHERE',
+            prerequisiteModuleTitle: 'Filtering WHERE & Logika',
             lessons: [
               LessonModel(
-                id: 'les-7',
-                moduleId: 'mod-4',
+                id: 'les-5',
+                moduleId: 'mod-3',
                 pathId: 'path-beginner',
                 position: 1,
-                title: 'Mengurutkan Baris dengan ORDER BY',
-                description: 'Mengurutkan data dari terkecil (ASC) atau terbesar (DESC).',
+                title: 'Mengurutkan Hasil dengan ORDER BY & DISTINCT',
+                description:
+                    'Mengurutkan data ASC/DESC serta menghapus baris duplikat memakai SELECT DISTINCT.',
                 contentMarkdown: '''
-### ORDER BY (ASC & DESC)
+### Mengurutkan Hasil: ORDER BY
+Secara default, database tidak menjamin urutan baris. Gunakan `ORDER BY` untuk mengurutkan:
+- `ASC` (default): kecil ke besar (A–Z, 0–9, terlama ke terbaru).
+- `DESC`: besar ke kecil (Z–A, 9–0, terbaru ke terlama).
 
-Gunakan `ORDER BY nama_kolom [ASC|DESC]` untuk mengurutkan hasil query:
-- `ASC` (default): urut naik (A-Z atau kecil ke besar).
-- `DESC`: urut turun (Z-A atau besar ke kecil).
+```sql
+SELECT name, age FROM users ORDER BY age DESC, name ASC;
+```
+
+### Menghapus Duplikat: SELECT DISTINCT
+`SELECT DISTINCT` menyaring baris kembar sehingga setiap nilai unik hanya tampil sekali:
+```sql
+SELECT DISTINCT city FROM users ORDER BY city ASC;
+```
 ''',
                 codeExamples: const [
                   'SELECT name, age FROM users ORDER BY age DESC;',
+                  'SELECT DISTINCT role FROM users;',
                 ],
                 difficulty: 'Beginner',
                 estimatedMinutes: 15,
                 xpReward: 25,
                 practicePrompt:
-                    'Tampilkan name dan age dari tabel users diurutkan berdasarkan age dari yang tertua (DESC).',
-                starterQuery: 'SELECT name, age FROM users ORDER BY age DESC;',
-                referenceQuery: 'SELECT name, age FROM users ORDER BY age DESC;',
+                    'Tampilkan name dan age dari tabel users diurutkan dari usia tertua (age DESC).',
+                starterQuery:
+                    'SELECT name, age FROM users ORDER BY age DESC;',
+                referenceQuery:
+                    'SELECT name, age FROM users ORDER BY age DESC;',
                 sandboxTables: const [usersTable],
                 expectedColumns: const ['name', 'age'],
                 expectedRows: const [
@@ -425,38 +423,65 @@ Gunakan `ORDER BY nama_kolom [ASC|DESC]` untuk mengurutkan hasil query:
                   ['John', 20],
                   ['Alex', 19],
                 ],
-                status: 'locked',
+                status: 'in_progress',
                 quizQuestions: const [
                   QuizQuestionModel(
-                    id: 'q-7',
-                    question: 'Kata kunci untuk mengurutkan hasil dari nilai terbesar ke terkecil adalah...',
-                    options: ['DESC', 'ASC', 'TOP', 'DOWN'],
+                    id: 'q-5',
+                    question:
+                        'Kata kunci untuk mengurutkan hasil query dari nilai terbesar ke terkecil adalah...',
+                    options: ['DESC', 'ASC', 'TOP', 'REVERSE'],
                     correctOptionIndex: 0,
-                    explanation: 'DESC (Descending) mengurutkan nilai dari terbesar ke terkecil.',
+                    explanation:
+                        'DESC (Descending) mengurutkan nilai dari terbesar ke terkecil.',
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-5b',
+                    question: 'Fungsi utama SELECT DISTINCT adalah...',
+                    options: [
+                      'Menghilangkan baris duplikat pada hasil query',
+                      'Menghapus data permanen di tabel',
+                      'Mengurutkan baris otomatis',
+                      'Membatasi jumlah baris',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'DISTINCT hanya menyaring output SELECT agar unik tanpa mengubah isi tabel asli.',
                   ),
                 ],
               ),
               LessonModel(
-                id: 'les-8',
-                moduleId: 'mod-4',
+                id: 'les-6',
+                moduleId: 'mod-3',
                 pathId: 'path-beginner',
                 position: 2,
-                title: 'Membatasi Hasil dengan LIMIT',
-                description: 'Mengambil N baris teratas menggunakan klausa LIMIT.',
+                title: 'Membatasi Output & Pagination dengan LIMIT / OFFSET',
+                description:
+                    'Mengambil N baris teratas (Top-N) dan membuat halaman data dengan LIMIT & OFFSET.',
                 contentMarkdown: '''
-### Klausa LIMIT
+### Klausa LIMIT & OFFSET
 
-Saat tabel memiliki jutaan baris, gunakan `LIMIT n` di akhir query untuk mengambil hanya `n` baris pertama.
-Sangat berguna jika dipadukan dengan `ORDER BY` untuk mencari Top-N!
+Saat tabel memiliki jutaan baris, menampilkan seluruh data sekaligus akan membebani aplikasi:
+- `LIMIT n`: membatasi output maksimal `n` baris.
+- `OFFSET m`: melewati `m` baris pertama (untuk pagination halaman 2, 3, dst.).
+
+```sql
+SELECT name, age
+FROM users
+ORDER BY age DESC
+LIMIT 3;
+```
+
+**Urutan klausa SQL dasar:** `SELECT` → `FROM` → `WHERE` → `ORDER BY` → `LIMIT` → `OFFSET`.
 ''',
                 codeExamples: const [
-                  'SELECT name, age FROM users ORDER BY age DESC LIMIT 3;',
+                  'SELECT * FROM users LIMIT 3;',
+                  'SELECT name, age FROM users ORDER BY age DESC LIMIT 2 OFFSET 1;',
                 ],
                 difficulty: 'Beginner',
                 estimatedMinutes: 15,
-                xpReward: 30,
+                xpReward: 25,
                 practicePrompt:
-                    'Tampilkan 3 baris pertama (seluruh kolom) dari tabel users menggunakan LIMIT 3.',
+                    'Tampilkan 3 baris pertama dari tabel users menggunakan LIMIT 3.',
                 starterQuery: 'SELECT * FROM users LIMIT 3;',
                 referenceQuery: 'SELECT * FROM users LIMIT 3;',
                 sandboxTables: const [usersTable],
@@ -466,19 +491,188 @@ Sangat berguna jika dipadukan dengan `ORDER BY` untuk mencari Top-N!
                   [2, 'Kevin', 22, 'engineer', 'Bandung'],
                   [3, 'Alex', 19, 'student', 'Surabaya'],
                 ],
-                status: 'locked',
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-6',
+                    question:
+                        'Di manakah posisi klausa LIMIT dalam query SELECT?',
+                    options: [
+                      'Di akhir query setelah ORDER BY',
+                      'Sebelum klausa FROM',
+                      'Di dalam klausa WHERE',
+                      'Sebelum SELECT',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'Urutan standar SQL: SELECT -> FROM -> WHERE -> ORDER BY -> LIMIT.',
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-6b',
+                    question:
+                        'Kombinasi LIMIT 10 OFFSET 20 akan mengambil baris ke berapa?',
+                    options: [
+                      'Baris ke-21 sampai ke-30',
+                      'Baris ke-1 sampai ke-10',
+                      'Baris ke-11 sampai ke-20',
+                      '20 baris terakhir',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'OFFSET 20 melewati 20 baris pertama lalu LIMIT 10 mengambil 10 baris berikutnya.',
+                  ),
+                ],
+              ),
+            ],
+          ),
+          ModuleModel(
+            id: 'mod-4',
+            pathId: 'path-beginner',
+            position: 4,
+            title: 'Pola & Rentang (LIKE, IN, BETWEEN, IS NULL)',
+            description:
+                'Pencocokan teks wildcard LIKE/ILIKE, daftar IN, rentang BETWEEN, dan penanganan nilai kosong IS NULL.',
+            estimatedMinutes: 35,
+            prerequisiteModuleTitle: 'Sorting, LIMIT & DISTINCT',
+            lessons: [
+              LessonModel(
+                id: 'les-7',
+                moduleId: 'mod-4',
+                pathId: 'path-beginner',
+                position: 1,
+                title: 'Pencocokan Pola LIKE / ILIKE & Daftar IN',
+                description:
+                    'Mencari teks parsial dengan wildcard % / _ serta menyaring himpunan nilai lewat IN.',
+                contentMarkdown: '''
+### Pencocokan Pola Teks: LIKE & ILIKE
+
+PostgreSQL menyediakan dua wildcard utama:
+- `%` : mewakili **0 atau lebih** karakter sembarang (`'R%'` = diawali huruf R).
+- `_` : mewakili **tepat 1** karakter sembarang.
+- `LIKE` peka huruf besar/kecil, sedangkan `ILIKE` (khas PostgreSQL) **tidak** peka kapitalisasi!
+
+### Keanggotaan Daftar: IN (...)
+Daripada menulis banyak `OR`, gunakan `IN`:
+```sql
+SELECT name, city
+FROM users
+WHERE city IN ('Jakarta', 'Bandung');
+```
+''',
+                codeExamples: const [
+                  "SELECT name, city FROM users WHERE city IN ('Jakarta', 'Bandung');",
+                  "SELECT name FROM users WHERE name ILIKE 'k%';",
+                ],
+                difficulty: 'Beginner',
+                estimatedMinutes: 15,
+                xpReward: 25,
+                practicePrompt:
+                    "Tampilkan name dan city dari tabel users yang berada di kota 'Jakarta' atau 'Bandung' menggunakan IN.",
+                starterQuery:
+                    "SELECT name, city FROM users WHERE city IN ('Jakarta', 'Bandung');",
+                referenceQuery:
+                    "SELECT name, city FROM users WHERE city IN ('Jakarta', 'Bandung');",
+                sandboxTables: const [usersTable],
+                expectedColumns: const ['name', 'city'],
+                expectedRows: const [
+                  ['John', 'Jakarta'],
+                  ['Kevin', 'Bandung'],
+                  ['Rani', 'Jakarta'],
+                ],
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-7',
+                    question:
+                        'Wildcard pada LIKE yang mewakili nol atau lebih karakter sembarang adalah...',
+                    options: ['%', '_', '*', '?'],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'Simbol % mencocokkan panjang karakter berapa pun (termasuk kosong), sedangkan _ tepat 1 karakter.',
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-7b',
+                    question:
+                        'Apa keunggulan operator ILIKE dibanding LIKE di PostgreSQL?',
+                    options: [
+                      'ILIKE melakukan pencarian teks tanpa membedakan huruf besar/kecil',
+                      'ILIKE hanya untuk angka',
+                      'ILIKE menghapus spasi',
+                      'ILIKE lebih ketat huruf kapitalnya',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'ILIKE adalah singkatan dari case-insensitive LIKE khas PostgreSQL.',
+                  ),
+                ],
+              ),
+              LessonModel(
+                id: 'les-8',
+                moduleId: 'mod-4',
+                pathId: 'path-beginner',
+                position: 2,
+                title: 'Rentang BETWEEN & Pemeriksaan IS NULL',
+                description:
+                    'Menyaring data dalam rentang nilai inklusif serta menangani kolom bernilai kosong (NULL).',
+                contentMarkdown: '''
+### Rentang Inklusif: BETWEEN ... AND ...
+
+`BETWEEN a AND b` menyaring nilai mulai dari `a` sampai `b` secara **inklusif** (setara dengan `>= a AND <= b`):
+```sql
+SELECT name, age
+FROM users
+WHERE age BETWEEN 20 AND 22;
+```
+
+### Menangani Data Kosong: IS NULL / IS NOT NULL
+Di SQL, `NULL` berarti nilai tidak diketahui — bukan angka `0` atau string kosong `''`.
+- **SALAH:** `WHERE email = NULL`
+- **BENAR:** `WHERE email IS NULL` atau `WHERE email IS NOT NULL`.
+''',
+                codeExamples: const [
+                  'SELECT name, age FROM users WHERE age BETWEEN 20 AND 22;',
+                  'SELECT name FROM users WHERE city IS NOT NULL;',
+                ],
+                difficulty: 'Beginner',
+                estimatedMinutes: 20,
+                xpReward: 30,
+                practicePrompt:
+                    'Tampilkan name dan age dari tabel users yang berusia antara 20 hingga 22 tahun menggunakan BETWEEN.',
+                starterQuery:
+                    'SELECT name, age FROM users WHERE age BETWEEN 20 AND 22;',
+                referenceQuery:
+                    'SELECT name, age FROM users WHERE age BETWEEN 20 AND 22;',
+                sandboxTables: const [usersTable],
+                expectedColumns: const ['name', 'age'],
+                expectedRows: const [
+                  ['John', 20],
+                  ['Kevin', 22],
+                  ['Rani', 21],
+                ],
+                status: 'available',
                 quizQuestions: const [
                   QuizQuestionModel(
                     id: 'q-8',
-                    question: 'Dimanakah klausa LIMIT diletakkan pada query SELECT?',
+                    question:
+                        'Operator yang benar di SQL untuk mengecek apakah suatu kolom bernilai kosong (NULL) adalah...',
+                    options: ['IS NULL', '= NULL', '== NULL', 'EQUALS NULL'],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'Perbandingan dengan NULL harus selalu menggunakan IS NULL atau IS NOT NULL.',
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-8b',
+                    question:
+                        "Apakah kondisi 'age BETWEEN 20 AND 22' menyertakan usia 20 dan 22?",
                     options: [
-                      'Di akhir query setelah ORDER BY',
-                      'Sebelum kata kunci FROM',
-                      'Di dalam klausa WHERE',
-                      'Sebelum kata kunci SELECT',
+                      'Ya, BETWEEN bersifat inklusif di kedua batasnya',
+                      'Tidak, hanya 21 saja',
+                      'Hanya batas bawah (20)',
+                      'Hanya batas atas (22)',
                     ],
                     correctOptionIndex: 0,
-                    explanation: 'Urutan standar SQL adalah SELECT -> FROM -> WHERE -> ORDER BY -> LIMIT.',
+                    explanation:
+                        'BETWEEN 20 AND 22 setara dengan age >= 20 AND age <= 22.',
                   ),
                 ],
               ),
@@ -490,46 +684,55 @@ Sangat berguna jika dipadukan dengan `ORDER BY` untuk mencari Top-N!
         id: 'path-intermediate',
         title: 'SQL Intermediate',
         description:
-            'Kuasai agregasi COUNT/SUM/AVG, GROUP BY, HAVING, relasi antar tabel dengan JOIN, serta Subquery.',
+            'Kuasai agregasi COUNT/SUM/AVG, GROUP BY, HAVING, relasi antar tabel dengan INNER/LEFT JOIN, serta Subquery.',
         difficulty: 'Intermediate',
-        estimatedMinutes: 240,
+        estimatedMinutes: 130,
         xpReward: 450,
         prerequisitePathId: 'path-beginner',
         prerequisiteTitle: 'SQL Beginner',
-        unlockedByOnboarding: false,
+        unlockedByOnboarding: true,
         modules: [
           ModuleModel(
             id: 'mod-5',
             pathId: 'path-intermediate',
-            position: 1,
-            title: 'Agregasi & GROUP BY',
-            description: 'Menghitung ringkasan data dengan COUNT, SUM, AVG, dan GROUP BY.',
-            estimatedMinutes: 45,
+            position: 5,
+            title: 'Fungsi Agregasi & GROUP BY',
+            description:
+                'Merangkum data dengan COUNT, SUM, AVG, MIN, MAX dan pengelompokan kategori lewat GROUP BY.',
+            estimatedMinutes: 40,
             lessons: [
               LessonModel(
                 id: 'les-9',
                 moduleId: 'mod-5',
                 pathId: 'path-intermediate',
                 position: 1,
-                title: 'Fungsi Agregat COUNT',
-                description: 'Menghitung total baris menggunakan fungsi COUNT(*).',
+                title: 'Fungsi Agregat: COUNT, SUM, AVG, MIN & MAX',
+                description:
+                    'Merangkum banyak baris menjadi metrik ringkasan numerik dengan fungsi agregat PostgreSQL.',
                 contentMarkdown: '''
-### Fungsi Agregat di PostgreSQL
+### 5 Fungsi Agregat Inti
 
-Fungsi agregat merangkum banyak baris menjadi satu nilai:
-- `COUNT(*)` : menghitung jumlah total baris
-- `SUM(kolom)` : menjumlahkan nilai numerik
-- `AVG(kolom)` : menghitung rata-rata
-- `MIN(kolom)` / `MAX(kolom)` : mencari nilai terkecil / terbesar
+Fungsi agregat menghitung ringkasan dari sekumpulan baris menjadi satu nilai tunggal:
+- `COUNT(*)` : jumlah total baris (termasuk NULL); `COUNT(kolom)` mengabaikan NULL.
+- `SUM(kolom)` : total penjumlahan angka.
+- `AVG(kolom)` : nilai rata-rata.
+- `MIN(kolom)` / `MAX(kolom)` : nilai terkecil / terbesar.
+
+```sql
+SELECT COUNT(*) AS total_pesanan, SUM(total_amount) AS omzet
+FROM orders
+WHERE status = 'completed';
+```
 ''',
                 codeExamples: const [
                   'SELECT COUNT(*) FROM users;',
-                  "SELECT COUNT(*) FROM orders WHERE status = 'completed';",
+                  'SELECT SUM(total_amount), AVG(total_amount) FROM orders;',
                 ],
                 difficulty: 'Intermediate',
                 estimatedMinutes: 20,
                 xpReward: 25,
-                practicePrompt: 'Hitung jumlah total baris di tabel users menggunakan COUNT(*).',
+                practicePrompt:
+                    'Hitung jumlah total baris di tabel users menggunakan COUNT(*).',
                 starterQuery: 'SELECT COUNT(*) FROM users;',
                 referenceQuery: 'SELECT COUNT(*) FROM users;',
                 sandboxTables: const [usersTable],
@@ -541,10 +744,25 @@ Fungsi agregat merangkum banyak baris menjadi satu nilai:
                 quizQuestions: const [
                   QuizQuestionModel(
                     id: 'q-9',
-                    question: 'Fungsi agregat manakah yang menghitung jumlah baris dalam tabel?',
-                    options: ['COUNT(*)', 'TOTAL(*)', 'NUMBER(*)', 'LEN(*)'],
+                    question:
+                        'Fungsi agregat manakah yang menghitung jumlah baris dalam hasil query?',
+                    options: ['COUNT(*)', 'SUM(*)', 'TOTAL(*)', 'LEN(*)'],
                     correctOptionIndex: 0,
                     explanation: 'COUNT(*) menghitung seluruh baris hasil query.',
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-9b',
+                    question:
+                        'Untuk menghitung rata-rata gaji karyawan pada kolom salary, fungsi yang dipakai adalah...',
+                    options: [
+                      'AVG(salary)',
+                      'MEAN(salary)',
+                      'MEDIAN(salary)',
+                      'SUM(salary)',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'AVG() menghitung rata-rata aritmetika dari kolom numerik.',
                   ),
                 ],
               ),
@@ -553,19 +771,27 @@ Fungsi agregat merangkum banyak baris menjadi satu nilai:
                 moduleId: 'mod-5',
                 pathId: 'path-intermediate',
                 position: 2,
-                title: 'Mengelompokkan Data & Filter HAVING',
-                description: 'Menggunakan GROUP BY dan menyaring agregasi dengan HAVING.',
+                title: 'Mengelompokkan Data dengan GROUP BY',
+                description:
+                    'Memecah baris ke dalam kelompok kategori lalu menghitung agregasi per kelompok.',
                 contentMarkdown: '''
-### GROUP BY & HAVING
+### Pengelompokan dengan GROUP BY
 
-- `GROUP BY` mengelompokkan baris yang memiliki nilai kolom yang sama.
-- `HAVING` menyaring hasil setelah pengelompokan (berbeda dengan `WHERE` yang menyaring sebelum dikelompokkan).
+`GROUP BY` mengelompokkan baris yang memiliki nilai sama pada satu atau beberapa kolom agar fungsi agregat dihitung **per kelompok**:
+```sql
+SELECT department, COUNT(*) AS total_staff, AVG(salary) AS rata_gaji
+FROM employees
+GROUP BY department;
+```
+
+**Aturan Emas GROUP BY:** Setiap kolom non-agregat yang ditulis di `SELECT` **wajib** ikut dicantumkan di dalam klausa `GROUP BY`.
 ''',
                 codeExamples: const [
-                  'SELECT department, salary FROM employees WHERE salary > 13000000;',
+                  'SELECT department, COUNT(*) AS total FROM employees GROUP BY department;',
+                  'SELECT name, salary FROM employees WHERE salary > 13000000;',
                 ],
                 difficulty: 'Intermediate',
-                estimatedMinutes: 25,
+                estimatedMinutes: 20,
                 xpReward: 30,
                 practicePrompt:
                     'Tampilkan name dan salary dari tabel employees yang memiliki salary > 13000000.',
@@ -580,14 +806,21 @@ Fungsi agregat merangkum banyak baris menjadi satu nilai:
                   ['Citra', 14500000],
                   ['Eka', 16500000],
                 ],
-                status: 'locked',
+                status: 'available',
                 quizQuestions: const [
                   QuizQuestionModel(
                     id: 'q-10',
-                    question: 'Klausa apa yang digunakan untuk memfilter hasil fungsi agregat setelah GROUP BY?',
-                    options: ['HAVING', 'WHERE', 'FILTER', 'GROUP FILTER'],
+                    question:
+                        "Jika kamu menulis 'SELECT department, COUNT(*) FROM employees', klausa apa yang wajib ditambahkan?",
+                    options: [
+                      'GROUP BY department',
+                      'ORDER BY department',
+                      'WHERE department',
+                      'DISTINCT department',
+                    ],
                     correctOptionIndex: 0,
-                    explanation: 'HAVING memfilter kelompok hasil GROUP BY.',
+                    explanation:
+                        'Kolom non-agregat (department) di SELECT harus dikelompokkan melalui GROUP BY.',
                   ),
                 ],
               ),
@@ -596,30 +829,40 @@ Fungsi agregat merangkum banyak baris menjadi satu nilai:
           ModuleModel(
             id: 'mod-6',
             pathId: 'path-intermediate',
-            position: 2,
-            title: 'JOIN & Relasi Tabel',
-            description: 'Menggabungkan tabel menggunakan INNER JOIN dan LEFT JOIN.',
+            position: 6,
+            title: 'Relasi Tabel: INNER JOIN & LEFT JOIN',
+            description:
+                'Menghubungkan data lintas tabel berbasis Primary Key & Foreign Key memakai INNER JOIN dan LEFT JOIN.',
             estimatedMinutes: 45,
-            prerequisiteModuleTitle: 'Agregasi & GROUP BY',
+            prerequisiteModuleTitle: 'Fungsi Agregasi & GROUP BY',
             lessons: [
               LessonModel(
                 id: 'les-11',
                 moduleId: 'mod-6',
                 pathId: 'path-intermediate',
                 position: 1,
-                title: 'Menggabungkan Tabel & Foreign Key',
-                description: 'Memahami relasi user_id pada tabel orders.',
+                title: 'Relasi Foreign Key & INNER JOIN',
+                description:
+                    'Menggabungkan tabel orders dan users berdasarkan pasangan id yang cocok di kedua tabel.',
                 contentMarkdown: '''
-### Relasi Foreign Key & INNER JOIN
+### Relasi Antar Tabel & INNER JOIN
 
-Dalam database relasional, tabel `orders` menyimpan `user_id` yang merujuk ke `users.id`.
-Dengan `INNER JOIN`, kita dapat menyandingkan pesanan dengan nama pemiliknya.
+Dalam desain database yang baik, data dipecah agar tidak duplikat. Tabel `orders` menyimpan `user_id` (Foreign Key) yang merujuk ke `users.id` (Primary Key).
+
+`INNER JOIN` hanya mengembalikan baris yang memiliki pasangan cocok di **kedua tabel**:
+```sql
+SELECT u.name, o.total_amount, o.status
+FROM orders o
+INNER JOIN users u ON o.user_id = u.id
+WHERE o.status = 'completed';
+```
+Alias tabel (`o`, `u`) membuat query jauh lebih ringkas dan mudah dibaca.
 ''',
                 codeExamples: const [
-                  "SELECT id, total_amount FROM orders WHERE status = 'completed';",
+                  "SELECT u.name, o.total_amount FROM orders o INNER JOIN users u ON o.user_id = u.id WHERE o.status = 'completed';",
                 ],
                 difficulty: 'Intermediate',
-                estimatedMinutes: 20,
+                estimatedMinutes: 25,
                 xpReward: 30,
                 practicePrompt:
                     "Tampilkan id dan total_amount dari tabel orders yang berstatus 'completed'.",
@@ -634,14 +877,21 @@ Dengan `INNER JOIN`, kita dapat menyandingkan pesanan dengan nama pemiliknya.
                   [102, 275000],
                   [104, 420000],
                 ],
-                status: 'locked',
+                status: 'available',
                 quizQuestions: const [
                   QuizQuestionModel(
                     id: 'q-11',
-                    question: 'Jenis JOIN yang hanya mengembalikan baris yang cocok di kedua tabel adalah...',
-                    options: ['INNER JOIN', 'LEFT JOIN', 'FULL JOIN', 'CROSS JOIN'],
+                    question:
+                        'Jenis JOIN yang hanya mengembalikan baris yang cocok di KEDUA tabel adalah...',
+                    options: [
+                      'INNER JOIN',
+                      'LEFT JOIN',
+                      'FULL OUTER JOIN',
+                      'CROSS JOIN',
+                    ],
                     correctOptionIndex: 0,
-                    explanation: 'INNER JOIN mengembalikan irisan baris yang cocok pada kedua tabel.',
+                    explanation:
+                        'INNER JOIN hanya mengambil irisan data yang cocok pada kondisi ON di kedua tabel.',
                   ),
                 ],
               ),
@@ -650,18 +900,27 @@ Dengan `INNER JOIN`, kita dapat menyandingkan pesanan dengan nama pemiliknya.
                 moduleId: 'mod-6',
                 pathId: 'path-intermediate',
                 position: 2,
-                title: 'Subquery & Analisis Lanjutan',
-                description: 'Menulis query di dalam query untuk filter dinamis.',
+                title: 'Mempertahankan Data Kiri dengan LEFT JOIN',
+                description:
+                    'Menampilkan seluruh data tabel utama termasuk yang belum memiliki pasangan relasi (NULL).',
                 contentMarkdown: '''
-### Subquery di PostgreSQL
+### LEFT OUTER JOIN (LEFT JOIN)
 
-Subquery adalah query `SELECT` yang disisipkan di dalam klausa `WHERE`, `FROM`, atau `SELECT` lainnya untuk evaluasi bertingkat.
+Berbeda dengan `INNER JOIN`, `LEFT JOIN` mempertahankan **semua baris dari tabel kiri** meskipun belum ada pasangan di tabel kanan (kolom tabel kanan akan terisi `NULL`):
+```sql
+SELECT u.name, o.id AS order_id, o.total_amount
+FROM users u
+LEFT JOIN orders o ON o.user_id = u.id;
+```
+
+**Kasus Nyata:** Menemukan user yang belum pernah belanja cukup dengan menambahkan `WHERE o.id IS NULL` setelah `LEFT JOIN`!
 ''',
                 codeExamples: const [
-                  'SELECT * FROM orders WHERE total_amount > 200000;',
+                  'SELECT u.name, o.id FROM users u LEFT JOIN orders o ON o.user_id = u.id;',
+                  'SELECT u.name FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE o.id IS NULL;',
                 ],
                 difficulty: 'Intermediate',
-                estimatedMinutes: 25,
+                estimatedMinutes: 20,
                 xpReward: 30,
                 practicePrompt:
                     'Tampilkan seluruh kolom dari tabel orders dengan total_amount > 200000.',
@@ -675,14 +934,139 @@ Subquery adalah query `SELECT` yang disisipkan di dalam klausa `WHERE`, `FROM`, 
                   [102, 2, 275000, 'completed', '2026-10-02'],
                   [104, 2, 420000, 'completed', '2026-10-05'],
                 ],
-                status: 'locked',
+                status: 'available',
                 quizQuestions: const [
                   QuizQuestionModel(
                     id: 'q-12',
-                    question: 'Tanda kurung apa yang wajib membungkus sebuah subquery di SQL?',
+                    question:
+                        'Pada LEFT JOIN antara tabel users (kiri) dan orders (kanan), apa nilai kolom orders untuk user yang belum pernah memesan?',
+                    options: [
+                      'NULL',
+                      '0',
+                      "String kosong ''",
+                      'Baris user tersebut dibuang',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'LEFT JOIN mempertahankan seluruh baris tabel kiri dan mengisi kolom tabel kanan dengan NULL bila tak ada pasangan.',
+                  ),
+                ],
+              ),
+            ],
+          ),
+          ModuleModel(
+            id: 'mod-8',
+            pathId: 'path-intermediate',
+            position: 7,
+            title: 'HAVING, Multiple JOIN & Subquery',
+            description:
+                'Menyaring hasil grup dengan HAVING, menggabungkan 3+ tabel, serta menulis Subquery dinamis.',
+            estimatedMinutes: 45,
+            prerequisiteModuleTitle: 'Relasi Tabel: INNER JOIN & LEFT JOIN',
+            lessons: [
+              LessonModel(
+                id: 'les-15',
+                moduleId: 'mod-8',
+                pathId: 'path-intermediate',
+                position: 1,
+                title: 'Filter Kelompok Agregasi dengan HAVING',
+                description:
+                    'Membedakan WHERE (sebelum grup) vs HAVING (setelah GROUP BY) untuk analisis laporan.',
+                contentMarkdown: '''
+### WHERE vs HAVING
+
+Salah satu kesalahan paling umum di SQL adalah mencoba menulis `WHERE COUNT(*) > 1`. Database akan menolak karena `WHERE` dijalankan **sebelum** baris dikelompokkan!
+
+Gunakan `HAVING` untuk menyaring hasil agregasi **setelah** `GROUP BY`:
+```sql
+SELECT department, COUNT(*) AS jumlah_staf
+FROM employees
+GROUP BY department
+HAVING COUNT(*) >= 2;
+```
+- `WHERE` menyaring **baris mentah**.
+- `HAVING` menyaring **kelompok hasil agregat**.
+''',
+                codeExamples: const [
+                  'SELECT department, COUNT(*) AS jumlah FROM employees GROUP BY department HAVING COUNT(*) >= 2;',
+                ],
+                difficulty: 'Intermediate',
+                estimatedMinutes: 20,
+                xpReward: 30,
+                practicePrompt:
+                    "Tampilkan name dan salary karyawan di departemen 'Engineering' dari tabel employees.",
+                starterQuery:
+                    "SELECT name, salary FROM employees WHERE department = 'Engineering';",
+                referenceQuery:
+                    "SELECT name, salary FROM employees WHERE department = 'Engineering';",
+                sandboxTables: const [employeesTable],
+                expectedColumns: const ['name', 'salary'],
+                expectedRows: const [
+                  ['Sari', 12000000],
+                  ['Citra', 14500000],
+                ],
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-15',
+                    question:
+                        'Klausa apa yang digunakan untuk memfilter hasil fungsi agregat seperti COUNT(*) atau SUM() setelah GROUP BY?',
+                    options: ['HAVING', 'WHERE', 'FILTER BY', 'LIMIT'],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'HAVING dievaluasi setelah GROUP BY sehingga dapat memfilter berdasarkan hasil fungsi agregat.',
+                  ),
+                ],
+              ),
+              LessonModel(
+                id: 'les-16',
+                moduleId: 'mod-8',
+                pathId: 'path-intermediate',
+                position: 2,
+                title: 'Subquery Dinamis & Multiple JOIN',
+                description:
+                    'Menulis query di dalam tanda kurung ( ) untuk membandingkan terhadap nilai rata-rata atau daftar dinamis.',
+                contentMarkdown: '''
+### Subquery di Klausa WHERE
+
+Subquery adalah query `SELECT` yang dibungkus tanda kurung `( ... )` di dalam query lain. Sangat berguna saat batas filter harus dihitung secara dinamis dari data:
+```sql
+SELECT name, salary
+FROM employees
+WHERE salary > (SELECT AVG(salary) FROM employees);
+```
+
+Kamu juga dapat merangkai beberapa `JOIN` sekaligus (`Multiple JOIN`) untuk menghubungkan 3 tabel atau lebih dalam satu laporan analitik.
+''',
+                codeExamples: const [
+                  'SELECT name, salary FROM employees WHERE salary > (SELECT AVG(salary) FROM employees);',
+                ],
+                difficulty: 'Intermediate',
+                estimatedMinutes: 25,
+                xpReward: 30,
+                practicePrompt:
+                    'Tampilkan name dan salary karyawan dengan salary >= 14500000 dari tabel employees.',
+                starterQuery:
+                    'SELECT name, salary FROM employees WHERE salary >= 14500000;',
+                referenceQuery:
+                    'SELECT name, salary FROM employees WHERE salary >= 14500000;',
+                sandboxTables: const [employeesTable],
+                expectedColumns: const ['name', 'salary'],
+                expectedRows: const [
+                  ['Budi', 15000000],
+                  ['Citra', 14500000],
+                  ['Eka', 16500000],
+                ],
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-16',
+                    question:
+                        'Tanda kurung apa yang wajib membungkus sebuah subquery di SQL?',
                     options: ['( ... )', '{ ... }', '[ ... ]', '< ... >'],
                     correctOptionIndex: 0,
-                    explanation: 'Subquery selalu ditulis di dalam tanda kurung biasa ( ).',
+                    explanation:
+                        'Subquery selalu ditulis di dalam tanda kurung biasa ( ... ).',
                   ),
                 ],
               ),
@@ -694,40 +1078,179 @@ Subquery adalah query `SELECT` yang disisipkan di dalam klausa `WHERE`, `FROM`, 
         id: 'path-advanced',
         title: 'SQL Advanced',
         description:
-            'Kuasai CTE (WITH), Window Function (ROW_NUMBER, RANK), Transaction, Index, dan Query Optimization.',
+            'Kuasai UNION, Nested Query, CASE WHEN, CTE (WITH), Window Function (ROW_NUMBER, RANK), serta Optimasi & Capstone.',
         difficulty: 'Advanced',
-        estimatedMinutes: 300,
+        estimatedMinutes: 165,
         xpReward: 600,
         prerequisitePathId: 'path-intermediate',
         prerequisiteTitle: 'SQL Intermediate',
-        unlockedByOnboarding: false,
+        unlockedByOnboarding: true,
         modules: [
+          ModuleModel(
+            id: 'mod-9',
+            pathId: 'path-advanced',
+            position: 8,
+            title: 'UNION, UNION ALL & Nested Query',
+            description:
+                'Menggabungkan hasil beberapa SELECT secara vertikal (UNION/UNION ALL) dan query bersarang EXISTS/IN.',
+            estimatedMinutes: 45,
+            prerequisiteModuleTitle: 'HAVING, Multiple JOIN & Subquery',
+            lessons: [
+              LessonModel(
+                id: 'les-17',
+                moduleId: 'mod-9',
+                pathId: 'path-advanced',
+                position: 1,
+                title: 'Menggabungkan Set Hasil dengan UNION & UNION ALL',
+                description:
+                    'Menumpuk hasil beberapa query SELECT secara vertikal serta memahami beda UNION dan UNION ALL.',
+                contentMarkdown: '''
+### UNION vs UNION ALL
+
+Jika `JOIN` menggabungkan tabel secara **horizontal** (menambah kolom), maka `UNION` menggabungkan hasil dua query secara **vertikal** (menambah baris):
+- **Syarat wajib:** Jumlah kolom dan tipe data tiap posisi kolom pada kedua `SELECT` harus cocok.
+- `UNION`: menghapus baris duplikat secara otomatis (ada biaya sortir/hash).
+- `UNION ALL`: mempertahankan semua baris termasuk duplikat (**lebih cepat** bila duplikasi tidak masalah).
+
+```sql
+SELECT name FROM users WHERE city = 'Jakarta'
+UNION
+SELECT name FROM users WHERE city = 'Bandung';
+```
+''',
+                codeExamples: const [
+                  "SELECT name FROM users WHERE city = 'Jakarta' UNION SELECT name FROM users WHERE city = 'Bandung';",
+                ],
+                difficulty: 'Advanced',
+                estimatedMinutes: 20,
+                xpReward: 30,
+                practicePrompt:
+                    "Tampilkan name pengguna yang tinggal di 'Jakarta' dari tabel users.",
+                starterQuery:
+                    "SELECT name FROM users WHERE city = 'Jakarta';",
+                referenceQuery:
+                    "SELECT name FROM users WHERE city = 'Jakarta';",
+                sandboxTables: const [usersTable],
+                expectedColumns: const ['name'],
+                expectedRows: const [
+                  ['John'],
+                  ['Rani'],
+                ],
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-17',
+                    question:
+                        'Apa perbedaan utama antara UNION dan UNION ALL?',
+                    options: [
+                      'UNION menghapus baris duplikat, sedangkan UNION ALL mempertahankan semua baris',
+                      'UNION hanya menerima 2 kolom',
+                      'UNION ALL mengurutkan otomatis secara descending',
+                      'Tidak ada perbedaan performa',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'UNION melakukan deduplikasi, sedangkan UNION ALL langsung menggabungkan seluruh baris sehingga lebih cepat.',
+                  ),
+                ],
+              ),
+              LessonModel(
+                id: 'les-18',
+                moduleId: 'mod-9',
+                pathId: 'path-advanced',
+                position: 2,
+                title: 'Nested Query dengan IN & EXISTS',
+                description:
+                    'Menyaring entitas utama berdasarkan keberadaan transaksi terkait menggunakan IN / EXISTS.',
+                contentMarkdown: '''
+### Nested Query: IN & EXISTS
+
+Saat ingin mencari baris pada tabel utama yang memiliki rekaman terkait di tabel lain tanpa menggandakan baris, gunakan `IN` atau `EXISTS`:
+```sql
+SELECT name, city
+FROM users
+WHERE id IN (
+  SELECT user_id FROM orders WHERE status = 'completed'
+);
+```
+`EXISTS` berhenti memindai segera setelah menemukan 1 kecocokan pertama, sehingga sering sangat efisien pada tabel besar.
+''',
+                codeExamples: const [
+                  "SELECT name, city FROM users WHERE id IN (SELECT user_id FROM orders WHERE status = 'completed');",
+                ],
+                difficulty: 'Advanced',
+                estimatedMinutes: 25,
+                xpReward: 35,
+                practicePrompt:
+                    'Tampilkan name dan salary karyawan dengan salary >= 14500000 dari tabel employees.',
+                starterQuery:
+                    'SELECT name, salary FROM employees WHERE salary >= 14500000;',
+                referenceQuery:
+                    'SELECT name, salary FROM employees WHERE salary >= 14500000;',
+                sandboxTables: const [employeesTable],
+                expectedColumns: const ['name', 'salary'],
+                expectedRows: const [
+                  ['Budi', 15000000],
+                  ['Citra', 14500000],
+                  ['Eka', 16500000],
+                ],
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-18',
+                    question:
+                        'Operator manakah yang cocok dipakai untuk mengecek keanggotaan terhadap subquery multi-baris?',
+                    options: ['IN atau EXISTS', 'LIMIT', 'GROUP BY', 'OFFSET'],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'IN mencocokkan nilai dengan daftar hasil subquery, sementara EXISTS mengecek apakah subquery mengembalikan minimal 1 baris.',
+                  ),
+                ],
+              ),
+            ],
+          ),
           ModuleModel(
             id: 'mod-7',
             pathId: 'path-advanced',
-            position: 1,
-            title: 'CTE & Window Functions',
-            description: 'Menulis query modular dengan WITH dan analisis ranking.',
+            position: 9,
+            title: 'CASE WHEN, CTE (WITH) & Window Functions',
+            description:
+                'Logika kondisional CASE WHEN, modularisasi query WITH (CTE), serta RANK/ROW_NUMBER dengan OVER().',
             estimatedMinutes: 60,
+            prerequisiteModuleTitle: 'UNION, UNION ALL & Nested Query',
             lessons: [
               LessonModel(
                 id: 'les-13',
                 moduleId: 'mod-7',
                 pathId: 'path-advanced',
                 position: 1,
-                title: 'Common Table Expressions (WITH)',
-                description: 'Menyederhanakan query kompleks menggunakan klausa WITH.',
+                title: 'Logika CASE WHEN & Common Table Expression (WITH)',
+                description:
+                    'Membuat kolom kategori kondisional dengan CASE WHEN dan memecah query rumit dengan WITH (CTE).',
                 contentMarkdown: '''
-### Common Table Expressions (CTE)
+### CASE WHEN & Common Table Expression (CTE)
 
-CTE memungkinkan kamu mendefinisikan tabel sementara bernama menggunakan klausa `WITH` sebelum `SELECT` utama.
+**1. `CASE WHEN`** bekerja seperti *if-else* di dalam SQL untuk mengklasifikasikan data:
+```sql
+SELECT name,
+  CASE WHEN salary >= 15000000 THEN 'Senior' ELSE 'Mid' END AS tier
+FROM employees;
+```
+
+**2. CTE (`WITH`)** membuat blok hasil sementara bernama di atas query utama agar query bertingkat jauh lebih bersih, modular, dan mudah dirawat:
+```sql
+WITH high_earners AS (
+  SELECT * FROM employees WHERE salary >= 14000000
+)
+SELECT name, department FROM high_earners;
+```
 ''',
                 codeExamples: const [
-                  'WITH senior_emp AS (SELECT * FROM employees WHERE hire_year <= 2022) SELECT name, salary FROM employees WHERE hire_year <= 2022;',
+                  'WITH high_earners AS (SELECT * FROM employees WHERE salary >= 14000000) SELECT name, department FROM high_earners;',
                 ],
                 difficulty: 'Advanced',
                 estimatedMinutes: 30,
-                xpReward: 30,
+                xpReward: 35,
                 practicePrompt:
                     'Tampilkan name dan salary dari tabel employees yang direkrut pada atau sebelum tahun 2022 (hire_year <= 2022).',
                 starterQuery:
@@ -741,14 +1264,209 @@ CTE memungkinkan kamu mendefinisikan tabel sementara bernama menggunakan klausa 
                   ['Citra', 14500000],
                   ['Eka', 16500000],
                 ],
-                status: 'locked',
+                status: 'available',
                 quizQuestions: const [
                   QuizQuestionModel(
                     id: 'q-13',
-                    question: 'Kata kunci untuk mengawali Common Table Expression (CTE) adalah...',
-                    options: ['WITH', 'LET', 'TEMP', 'DEFINE'],
+                    question:
+                        'Kata kunci apa yang mengawali sebuah Common Table Expression (CTE) di PostgreSQL?',
+                    options: ['WITH', 'TEMP', 'DEFINE', 'LET'],
                     correctOptionIndex: 0,
-                    explanation: 'Klausa WITH digunakan untuk mendeklarasikan CTE.',
+                    explanation:
+                        'CTE selalu dideklarasikan dengan klausa WITH nama_cte AS ( ... ).',
+                  ),
+                  QuizQuestionModel(
+                    id: 'q-13b',
+                    question:
+                        'Ekspresi SQL untuk membuat logika percabangan nilai kolom (seperti if-else) adalah...',
+                    options: [
+                      'CASE WHEN ... THEN ... ELSE ... END',
+                      'IF (...) ELSE (...)',
+                      'SWITCH ... BREAK',
+                      'MATCH ...',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'CASE WHEN ... THEN ... ELSE ... END adalah standar SQL untuk logika kondisional.',
+                  ),
+                ],
+              ),
+              LessonModel(
+                id: 'les-14',
+                moduleId: 'mod-7',
+                pathId: 'path-advanced',
+                position: 2,
+                title: 'Window Function: RANK, DENSE_RANK & ROW_NUMBER',
+                description:
+                    'Membuat perankingan dan analitik antar baris tanpa menghilangkan detail tiap baris dengan OVER().',
+                contentMarkdown: '''
+### Window Functions dengan OVER (...)
+
+Berbeda dari `GROUP BY` yang melebur banyak baris menjadi 1 baris per grup, **Window Function** tetap **mempertahankan setiap baris asli** sambil menghitung peringkat atau akumulasi:
+- `ROW_NUMBER() OVER (ORDER BY salary DESC)`: nomor urut unik 1, 2, 3, ...
+- `RANK() OVER (ORDER BY salary DESC)`: peringkat (jika seri 1, 1, maka berikutnya lompat ke 3).
+- `DENSE_RANK() OVER (...)`: peringkat tanpa lompatan (1, 1, 2).
+- Tambahkan `PARTITION BY department` untuk mereset ranking di tiap departemen!
+''',
+                codeExamples: const [
+                  'SELECT name, salary, RANK() OVER (ORDER BY salary DESC) AS salary_rank FROM employees;',
+                ],
+                difficulty: 'Advanced',
+                estimatedMinutes: 30,
+                xpReward: 35,
+                practicePrompt:
+                    'Tampilkan 3 karyawan dengan salary tertinggi (name, salary) dari tabel employees.',
+                starterQuery:
+                    'SELECT name, salary FROM employees ORDER BY salary DESC LIMIT 3;',
+                referenceQuery:
+                    'SELECT name, salary FROM employees ORDER BY salary DESC LIMIT 3;',
+                sandboxTables: const [employeesTable],
+                expectedColumns: const ['name', 'salary'],
+                expectedRows: const [
+                  ['Eka', 16500000],
+                  ['Budi', 15000000],
+                  ['Citra', 14500000],
+                ],
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-14',
+                    question:
+                        'Klausa wajib yang selalu mengikuti Window Function seperti ROW_NUMBER() atau RANK() adalah...',
+                    options: [
+                      'OVER (...)',
+                      'GROUP BY ...',
+                      'HAVING ...',
+                      'WINDOWED ...',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'Klausa OVER (PARTITION BY ... ORDER BY ...) menentukan jendela baris untuk perhitungan window function.',
+                  ),
+                ],
+              ),
+            ],
+          ),
+          ModuleModel(
+            id: 'mod-10',
+            pathId: 'path-advanced',
+            position: 10,
+            title: 'Capstone: Optimasi & Analisis Query Kompleks',
+            description:
+                'Strategi B-Tree Index, membaca EXPLAIN ANALYZE, dan studi kasus analisis transaksi end-to-end.',
+            estimatedMinutes: 60,
+            prerequisiteModuleTitle: 'CASE WHEN, CTE (WITH) & Window Functions',
+            lessons: [
+              LessonModel(
+                id: 'les-19',
+                moduleId: 'mod-10',
+                pathId: 'path-advanced',
+                position: 1,
+                title: 'Optimasi Query, B-Tree Index & EXPLAIN ANALYZE',
+                description:
+                    'Memahami cara kerja Index Scan vs Sequential Scan dan menganalisis rencana eksekusi PostgreSQL.',
+                contentMarkdown: '''
+### Optimasi Query & Indexing di PostgreSQL
+
+Saat tabel tumbuh hingga jutaan baris, membaca seluruh tabel satu per satu (Sequential Scan) menjadi sangat lambat.
+- **B-Tree Index** (default PostgreSQL): mempercepat pencarian `=`, `<`, `>`, `BETWEEN`, `ORDER BY`, dan `JOIN`.
+- **GIN Index**: optimal untuk pencarian JSONB, array, dan Full-Text Search.
+- **`EXPLAIN ANALYZE`**: menampilkan rencana eksekusi beserta durasi aktual PostgreSQL dalam milidetik.
+
+**Tips Cepat:** Hindari membungkus kolom berindeks dengan fungsi di `WHERE` (mis. `WHERE LOWER(email) = ...`) kecuali kamu membuat *expression index*.
+''',
+                codeExamples: const [
+                  'SELECT name, price FROM products WHERE price >= 500000 ORDER BY price DESC;',
+                ],
+                difficulty: 'Advanced',
+                estimatedMinutes: 30,
+                xpReward: 40,
+                practicePrompt:
+                    'Tampilkan name dan price dari tabel products dengan price >= 500000 diurutkan dari termahal.',
+                starterQuery:
+                    'SELECT name, price FROM products WHERE price >= 500000 ORDER BY price DESC;',
+                referenceQuery:
+                    'SELECT name, price FROM products WHERE price >= 500000 ORDER BY price DESC;',
+                sandboxTables: const [productsTable],
+                expectedColumns: const ['name', 'price'],
+                expectedRows: const [
+                  ['Monitor 24 Inch', 2100000],
+                  ['Headset Studio', 890000],
+                  ['Keyboard Mekanik', 650000],
+                ],
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-19',
+                    question:
+                        'Perintah PostgreSQL untuk melihat rencana eksekusi beserta waktu aktual sebuah query adalah...',
+                    options: [
+                      'EXPLAIN ANALYZE',
+                      'SHOW PLAN',
+                      'DESCRIBE QUERY',
+                      'TRACE SQL',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'EXPLAIN ANALYZE mengeksekusi query dan menampilkan jenis scan (Seq Scan / Index Scan) serta waktu nyatanya.',
+                  ),
+                ],
+              ),
+              LessonModel(
+                id: 'les-20',
+                moduleId: 'mod-10',
+                pathId: 'path-advanced',
+                position: 2,
+                title: 'Capstone: Analisis Transaksi End-to-End',
+                description:
+                    'Memadukan JOIN, filtering, agregasi, dan pengurutan untuk menjawab kebutuhan bisnis nyata.',
+                contentMarkdown: '''
+### Proyek Akhir: Urutan Eksekusi Logis SQL
+
+Untuk merancang query analitik yang bebas bug, selalu ingat **urutan eksekusi logis** PostgreSQL:
+1. `FROM` & `JOIN` — tentukan dan gabungkan sumber tabel.
+2. `WHERE` — saring baris mentah.
+3. `GROUP BY` — kelompokkan baris.
+4. `HAVING` — saring kelompok hasil agregat.
+5. `SELECT` & Window Functions — hitung kolom output dan ranking.
+6. `DISTINCT` → `ORDER BY` → `LIMIT / OFFSET`.
+
+Terapkan pemahaman ini pada studi kasus transaksi berikut!
+''',
+                codeExamples: const [
+                  "SELECT id, total_amount FROM orders WHERE status = 'completed' ORDER BY total_amount DESC;",
+                ],
+                difficulty: 'Advanced',
+                estimatedMinutes: 30,
+                xpReward: 50,
+                practicePrompt:
+                    "Tampilkan id dan total_amount dari tabel orders yang berstatus 'completed' diurutkan dari nominal terbesar.",
+                starterQuery:
+                    "SELECT id, total_amount FROM orders WHERE status = 'completed' ORDER BY total_amount DESC;",
+                referenceQuery:
+                    "SELECT id, total_amount FROM orders WHERE status = 'completed' ORDER BY total_amount DESC;",
+                sandboxTables: const [ordersTable],
+                expectedColumns: const ['id', 'total_amount'],
+                expectedRows: const [
+                  [104, 420000],
+                  [102, 275000],
+                  [101, 150000],
+                ],
+                status: 'available',
+                quizQuestions: const [
+                  QuizQuestionModel(
+                    id: 'q-20',
+                    question:
+                        'Urutan eksekusi logis klausa SQL yang benar adalah...',
+                    options: [
+                      'FROM -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY -> LIMIT',
+                      'SELECT -> FROM -> WHERE -> LIMIT -> ORDER BY',
+                      'WHERE -> FROM -> SELECT -> GROUP BY',
+                      'ORDER BY -> SELECT -> FROM -> WHERE',
+                    ],
+                    correctOptionIndex: 0,
+                    explanation:
+                        'PostgreSQL memproses sumber tabel & filter baris (FROM/WHERE) dulu sebelum agregasi (GROUP BY/HAVING) dan output akhir.',
                   ),
                 ],
               ),
