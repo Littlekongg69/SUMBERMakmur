@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sqlquest/core/theme/app_colors.dart';
+import 'package:sqlquest/core/theme/app_typography.dart';
+import 'package:sqlquest/core/theme/design_tokens.dart';
 import 'package:sqlquest/shared/models/app_models.dart';
 import 'package:sqlquest/shared/widgets/sql_code_editor.dart';
 import 'package:sqlquest/shared/widgets/sqlquest_widgets.dart';
@@ -9,7 +12,7 @@ import '../../domain/services/challenge_xp_policy.dart';
 import '../controllers/sql_challenge_controller.dart';
 import '../controllers/sql_challenge_session.dart';
 
-/// Area input jawaban: toggle mode, Mode Blok atau Mode Editor Teks.
+/// Area input jawaban: toggle mode pill test-mobile3, Mode Blok atau Mode Editor Teks.
 class ChallengeInputSection extends ConsumerWidget {
   const ChallengeInputSection({
     super.key,
@@ -40,7 +43,6 @@ class ChallengeInputSection extends ConsumerWidget {
             onSelectBlocks: () =>
                 controller.setInputMode(QueryInputMode.blocks),
             onSelectText: () {
-              // Bawa susunan blok ke editor agar pekerjaan tidak hilang.
               final assembled = session.slots.assembledQuery;
               if (session.isBlockMode && assembled.isNotEmpty) {
                 textController.text = assembled;
@@ -86,24 +88,62 @@ class _InputModeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: ChoiceChip(
-            selected: isBlockMode,
-            label: const Text('Mode Blok SQL'),
-            onSelected: (_) => onSelectBlocks(),
-          ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark ? DesignTokens.surfaceDark : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? DesignTokens.borderDark : AppColors.slate200,
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: ChoiceChip(
-            selected: !isBlockMode,
-            label: const Text('Mode Editor Teks'),
-            onSelected: (_) => onSelectText(),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onSelectBlocks,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: isBlockMode ? AppColors.brand500 : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  'Mode Blok SQL',
+                  style: AppTypography.caption.copyWith(
+                    color: isBlockMode ? Colors.white : AppColors.slate500,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
-      ],
+          Expanded(
+            child: InkWell(
+              onTap: onSelectText,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: !isBlockMode ? AppColors.brand500 : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  'Mode Editor Teks',
+                  style: AppTypography.caption.copyWith(
+                    color: !isBlockMode ? Colors.white : AppColors.slate500,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -142,7 +182,6 @@ class _BlockModeInput extends StatelessWidget {
           onClearAll: controller.clearBlocks,
         ),
         const SizedBox(height: 14),
-        // Aktif hanya saat semua slot terisi (Bagian 14 & 19).
         PrimaryActionButton(
           label: 'Jalankan Query',
           xpReward: ChallengeXpPolicy.displayedReward(challenge),
@@ -151,15 +190,15 @@ class _BlockModeInput extends StatelessWidget {
         ),
         if (!slots.isFull) ...[
           const SizedBox(height: 6),
-          const Center(
+          Center(
             child: Text(
               'Isi seluruh slot "?" di atas untuk mengaktifkan tombol Jalankan Query.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+              style: AppTypography.caption,
             ),
           ),
         ],
         if (result != null) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           SqlExecutionResultView(result: result),
         ],
       ],

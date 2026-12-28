@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sqlquest/core/theme/app_colors.dart';
+import 'package:sqlquest/core/theme/app_typography.dart';
 import 'package:sqlquest/core/theme/design_tokens.dart';
 import 'package:sqlquest/shared/models/app_models.dart';
 import 'package:sqlquest/shared/widgets/sqlquest_widgets.dart';
@@ -8,37 +10,47 @@ import '../../domain/entities/challenge_difficulty.dart';
 import '../../domain/entities/sql_challenge_extensions.dart';
 import '../mappers/difficulty_style.dart';
 
-/// Kartu satu challenge pada daftar; membuka layar challenge saat disentuh.
+/// Kartu satu challenge pada daftar bergaya test-mobile3.
 class ChallengeListCard extends StatelessWidget {
   const ChallengeListCard({super.key, required this.challenge});
 
   final SqlChallengeModel challenge;
 
-  static const Color _blockModeColor = Color(0xFF7C3AED);
-
   @override
   Widget build(BuildContext context) {
-    final difficultyColor = ChallengeDifficulty.fromKey(challenge.difficulty)
-        .color;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final difficultyColor =
+        ChallengeDifficulty.fromKey(challenge.difficulty).color;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
         onTap: () => context.push('/game/challenges/${challenge.id}'),
+        padding: const EdgeInsets.all(16),
+        borderRadius: 20,
         borderColor: challenge.isCompleted
-            ? DesignTokens.successLight.withValues(alpha: 0.5)
-            : null,
+            ? AppColors.emerald500.withValues(alpha: 0.4)
+            : (isDark ? DesignTokens.borderDark : AppColors.slate100),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: const Color(0xFFC8D7EB).withValues(alpha: 0.32),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildHeader(difficultyColor),
+            _buildHeader(difficultyColor, isDark),
             const SizedBox(height: 8),
             Text(
               challenge.description,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: Theme.of(context).colorScheme.onSurface
-                    .withValues(alpha: 0.7),
+              style: AppTypography.bodySm.copyWith(
+                color: isDark
+                    ? DesignTokens.textSecondaryDark
+                    : AppColors.slate500,
               ),
             ),
             const SizedBox(height: 8),
@@ -49,7 +61,7 @@ class ChallengeListCard extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader(Color difficultyColor) {
+  Widget _buildHeader(Color difficultyColor, bool isDark) {
     return Row(
       children: [
         _StatusIcon(challenge: challenge, difficultyColor: difficultyColor),
@@ -68,27 +80,39 @@ class ChallengeListCard extends StatelessWidget {
                   ),
                   StatusPill(
                     label: '+${challenge.xpReward} XP',
-                    color: DesignTokens.xpRewardLight,
+                    color: AppColors.amber600,
+                    backgroundColor: isDark
+                        ? AppColors.amber500.withValues(alpha: 0.2)
+                        : AppColors.amber100,
                   ),
                   if (challenge.supportsBlockMode)
-                    const StatusPill(
+                    StatusPill(
                       label: 'Mode Blok & Teks',
-                      color: _blockModeColor,
+                      color: AppColors.purple600,
+                      backgroundColor: isDark
+                          ? AppColors.purple500.withValues(alpha: 0.2)
+                          : AppColors.purple50,
                     ),
                 ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 5),
               Text(
                 challenge.title,
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
+                style: AppTypography.headingMd.copyWith(
+                  fontSize: 15,
+                  color: isDark
+                      ? DesignTokens.textPrimaryDark
+                      : AppColors.slate800,
                 ),
               ),
             ],
           ),
         ),
-        const Icon(Icons.chevron_right_rounded),
+        const Icon(
+          Icons.arrow_forward_ios_rounded,
+          size: 14,
+          color: AppColors.slate400,
+        ),
       ],
     );
   }
@@ -109,29 +133,27 @@ class _StatusIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 42,
-      height: 42,
+      width: 46,
+      height: 46,
       decoration: BoxDecoration(
-        color: difficultyColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        color: challenge.isCompleted
+            ? AppColors.emerald50
+            : difficultyColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Icon(
         _icon,
-        color: challenge.isCompleted
-            ? DesignTokens.successLight
-            : difficultyColor,
+        size: 22,
+        color: challenge.isCompleted ? AppColors.emerald500 : difficultyColor,
       ),
     );
   }
 }
 
-/// Batas percobaan dan (jika ada) batas waktu.
 class _ChallengeLimits extends StatelessWidget {
   const _ChallengeLimits({required this.challenge});
 
   final SqlChallengeModel challenge;
-
-  static const TextStyle _style = TextStyle(fontSize: 11.5, color: Colors.grey);
 
   @override
   Widget build(BuildContext context) {
@@ -140,19 +162,23 @@ class _ChallengeLimits extends StatelessWidget {
 
     return Row(
       children: [
-        Icon(Icons.favorite_rounded, size: 14, color: Colors.red.shade400),
+        const Icon(Icons.favorite_rounded, size: 13, color: AppColors.rose500),
         const SizedBox(width: 4),
         Text(
           maxAttempts == null
               ? 'Percobaan tak terbatas'
               : 'Maks $maxAttempts percobaan',
-          style: _style,
+          style: AppTypography.caption,
         ),
         if (timeLimit != null) ...[
           const SizedBox(width: 12),
-          const Icon(Icons.timer_outlined, size: 14, color: Colors.grey),
+          const Icon(
+            Icons.timer_outlined,
+            size: 13,
+            color: AppColors.slate400,
+          ),
           const SizedBox(width: 4),
-          Text('${timeLimit ~/ 60} menit', style: _style),
+          Text('${timeLimit ~/ 60} menit', style: AppTypography.caption),
         ],
       ],
     );
